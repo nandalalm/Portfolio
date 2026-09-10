@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Playground · Shirt</title>
+<meta name="description" content="A T-shirt on a table, simulated live on the graphics card with WebGPU. Grab it, fold it, throw it, and switch between cotton, silk and denim." />
+<!-- A T-shirt -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2306080c'/%3E%3Cpath d='M12 7c1 2.4 7 2.4 8 0l3 1 5 5-3.500 3.500L22 15v11H10V15l-2.500 1.500L4 13l5-5z' fill='%232a93a5'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+<link rel="preload" as="image" type="image/webp" href="shirt-still.webp" media="(min-aspect-ratio: 1/1)" fetchpriority="high" />
+<link rel="preload" as="image" type="image/webp" href="shirt-still-tall.webp" media="not all and (min-aspect-ratio: 1/1)" fetchpriority="high" />
+<link id="fonts" rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap" /></noscript>
+<style>
+  :root { --bg: #06080c; --ink: #e8ecf2; --dim: #7d8794; --accent: #7fb4ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
+  body { font-family: "Space Grotesk", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+         background: radial-gradient(120% 75% at 50% 55%, #141c29 0%, var(--bg) 68%); }
+  main { height: 100%; display: flex; flex-direction: column; }
+  h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .ui { padding: 20px 26px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+        font: 500 12px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .04em; color: var(--dim); }
+  .ui b { color: var(--ink); font-weight: 500; }
+  .ui button { font: inherit; color: var(--dim); background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1);
+               border-radius: 999px; padding: 8px 14px; cursor: pointer; transition: .2s; white-space: nowrap; }
+  .ui button:hover { color: var(--ink); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+  .ui button[aria-pressed="true"] { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+  .ui button .val { color: var(--ink); }
+  .ui button[aria-pressed="true"] .val { color: inherit; }
+  .ui .group { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .ui.bottom { justify-content: center; }
+  .hint .tip { transition: color .7s ease, text-shadow .7s ease; }
+  .hint .tip.on { color: var(--ink); text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 65%, transparent); }
+  @media (max-width: 700px) {
+    .ui { padding: 14px; }
+    .ui .hint { display: none; }
+    .ui .group { gap: 6px; max-width: 340px; }
+    .ui.bottom { min-height: 90px; }        /* two rows from the start, so the shirt doesn't move when the font arrives */
+    .ui button { padding: 7px 10px; }
+  }
+  .stage { position: relative; flex: 1; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: default; }
+  /* A picture of the first moment, shown while the real one gets ready. The stage frames the
+     shirt in a 1.251:1 box, however wide it is; the picture covers 1.7 times that box. A tall
+     screen looks from further off, so it has its own picture, as wide as the screen. */
+  .stage { container-type: size; overflow: hidden; }
+  .still { position: absolute; inset: 0; pointer-events: none; transition: opacity .5s ease .15s; }
+  .still img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(min(100cqw, 100cqh * 1.251) * 1.7); height: auto; max-width: none; }
+  @media not all and (min-aspect-ratio: 1/1) { .still img { width: 100cqw; } }
+  canvas { opacity: 0; transition: opacity .5s ease; }
+  .live canvas { opacity: 1; }
+  .live .still { opacity: 0; }
+  canvas.over { cursor: grab; }
+  canvas.dragging { cursor: grabbing; }
+  .fallback { position: absolute; inset: 0; display: none; place-items: center; text-align: center; padding: 24px; color: var(--dim);
+              font: 14px/1.6 "JetBrains Mono", monospace; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+  "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+<link rel="modulepreload" fetchpriority="low" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js" />
+<link rel="modulepreload" fetchpriority="low" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.min.js" />
+<link rel="modulepreload" fetchpriority="low" href="https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/geometries/RoundedBoxGeometry.js" />
+<link rel="modulepreload" href="shirt-physics.js" />
+<script>
+  // Ask for the graphics card and start cutting the pattern now, while the rest is still downloading
+  var early = (function () {
+    var small = matchMedia("(pointer: coarse)").matches, wants = !!navigator.gpu && !/[?&]cpu\b/.test(location.search);
+    var fine = small ? 0.045 : 0.034, coarse = small ? 0.09 : 0.072;
+    function cut(h) {
+      return new Promise(function (done, fail) {
+        var w = new Worker("shirt-physics.js", { type: "module" });
+        w.onmessage = function (e) { done(e.data); w.terminate(); };
+        w.onerror = fail;
+        w.postMessage(h);
+      }).catch(function () { return null; });       // no module workers here: the page cuts it itself
+    }
+    // waking the graphics card holds up drawing, so let the picture onto the screen first
+    var painted = new Promise(function (go) {
+      setTimeout(go, 1500);                         // a hidden tab never paints
+      new PerformanceObserver(function (l) { if (l.getEntriesByName("first-contentful-paint").length) go(); }).observe({ type: "paint", buffered: true });
+    });
+    var card = wants ? painted.then(function () { return navigator.gpu.requestAdapter(); }).then(function (a) {
+      return a && !(a.info && a.info.isFallbackAdapter) ? a.requestDevice() : null;
+    }).catch(function () { return null; }) : Promise.resolve(null);
+    return { painted: painted, card: card, cut: cut, fine: fine, coarse: coarse, shirt: cut(wants ? fine : coarse), wants: wants };
+  })();
+</script>
+</head>
+<body>
+<main>
+<h1>A T-shirt on a table</h1>
+<div class="ui top">
+  <span><b>05</b> &nbsp;/ shirt</span>
+  <span class="hint" id="hint"><span class="tip">grab the shirt and fold it</span> · <span class="tip">scroll while holding to lift</span> · <span class="tip">drag the air to turn</span></span>
+  <span id="engine" title="Where the cloth is being simulated">getting ready…</span>
+</div>
+<div class="stage" id="stage">
+  <div class="still" id="still"><picture><source media="(min-aspect-ratio: 1/1)" srcset="shirt-still.webp" width="1200" height="959" /><img src="shirt-still-tall.webp" alt="" width="800" height="1000" fetchpriority="high" /></picture></div>
+  <canvas id="c" aria-hidden="true"></canvas>
+  <div class="fallback" id="fb">This one needs WebGL. Try another browser?</div>
+</div>
+<div class="ui bottom">
+  <div class="group">
+    <button id="fabric"></button>
+    <button id="colour"></button>
+    <button id="print"></button>
+    <button id="slow" aria-pressed="false">slow motion</button>
+    <button id="drop">drop</button>
+    <button id="reset">lay flat</button>
+  </div>
+</div>
+</main>
+
+<script type="module">
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { sew, cpuSolver, reachFrom, outlineRuns, DIP, TABLE, GRAVITY, STICK, GIVE } from "./shirt-physics.js";
+
+await early.painted;
+await early.card;                               // a 3D canvas asked for while the card wakes would freeze the page until it has
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+};
+
+// Light up one hint at a time
+{
+  const tips = [...document.querySelectorAll("#hint .tip")];
+  let i = 0;
+  const step = () => {
+    tips.forEach((t) => t.classList.remove("on"));
+    setTimeout(() => { tips[i].classList.add("on"); i = (i + 1) % tips.length; }, 900);
+  };
+  if (!reduced) { setTimeout(step, 1200); setInterval(step, 3200); }
+}
+
+/** A button that steps through a list of values and remembers the choice */
+function cycler(id, key, values, label, onChange, def) {
+  const el = document.getElementById(id);
+  let i = values.map(String).indexOf(store.get(key));
+  if (i < 0) i = Math.max(0, values.indexOf(def));
+  const show = () => { el.innerHTML = `${label} <span class="val">${values[i]}</span>`; };
+  show();
+  el.addEventListener("click", () => { i = (i + 1) % values.length; store.set(key, String(values[i])); show(); onChange(values[i]); });
+  return { get: () => values[i] };
+}
+function toggle(id, key, onChange) {
+  const el = document.getElementById(id);
+  let on = store.get(key) === "on";
+  el.setAttribute("aria-pressed", String(on));
+  el.addEventListener("click", () => { on = !on; el.setAttribute("aria-pressed", String(on)); store.set(key, on ? "on" : "off"); onChange && onChange(on); });
+  return { get: () => on };
+}
+
+
+/* ------------------------------------------------------------------ */
+/* The same solver as compute shaders                                   */
+/* ------------------------------------------------------------------ */
+const WGSL = /* wgsl */ `
+struct Step { hand: vec3f, dt: f32, n: u32, mask: u32, thick: f32, drag: f32, table: vec4f, grip: f32, rub: f32, gravity: f32, top: f32, stretch: f32, bend: f32, holding: f32, pinch: f32, crease: f32, damp: f32, air: f32, settle: f32 }
+struct Range { start: u32, count: u32, kind: u32, pad: u32 }
+struct Link { a: u32, b: u32, len: f32, kept: f32 }
+const SLOTS = 16u;
+const GIVE = ${GIVE};
+const STICK = ${STICK};
+@group(0) @binding(0) var<uniform> P: Step;
+@group(0) @binding(1) var<uniform> R: Range;
+@group(0) @binding(2) var<storage, read_write> pos: array<vec4f>;
+@group(0) @binding(3) var<storage, read_write> prev: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> vel: array<vec4f>;
+@group(0) @binding(5) var<storage, read> rest: array<vec4f>;
+@group(0) @binding(6) var<storage, read_write> links: array<Link>;
+@group(0) @binding(7) var<storage, read> hold: array<vec4f>;
+@group(0) @binding(8) var<storage, read_write> counts: array<atomic<u32>>;
+@group(0) @binding(9) var<storage, read_write> cells: array<u32>;
+
+fn cellOf(p: vec3f) -> vec3i { return vec3i(floor(p / P.thick)); }
+fn hash(c: vec3i) -> u32 { return (bitcast<u32>(c.x * 92837111) ^ bitcast<u32>(c.y * 689287499) ^ bitcast<u32>(c.z * 283923481)) & P.mask; }
+
+@compute @workgroup_size(64) fn drift(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x; if (i >= P.n) { return; }
+  let p = pos[i].xyz;
+  prev[i] = vec4f(p, 0.0);
+  let h = hold[i];
+  if (P.holding > 0.0 && h.w > 0.0) {
+    var q = P.hand + h.xyz * P.pinch;
+    q.y = max(q.y, P.thick * 0.5);
+    pos[i] = vec4f(q, 0.0);
+    return;
+  }
+  var v = vel[i].xyz - vec3f(0.0, P.gravity * P.dt, 0.0);
+  v *= max(0.0, 1.0 - (P.drag + P.air * length(v) + select(0.0, P.settle, vel[i].w > 0.0)) * P.dt);
+  let s = length(v);
+  if (s > P.top) { v *= P.top / s; }
+  pos[i] = vec4f(p + v * P.dt, 1.0);
+}
+
+@compute @workgroup_size(64) fn pull(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= R.count) { return; }
+  let l = links[R.start + id.x];
+  let a = pos[l.a]; let b = pos[l.b];
+  let w = a.w + b.w;
+  let d = b.xyz - a.xyz;
+  let len = length(d);
+  if (w == 0.0 || len < 1e-7) { return; }
+  var pull = (len - l.kept) * P.stretch;
+  var rub = vec3f(0.0);
+  if (R.kind == 1u) {
+    pull = (len - l.kept) * P.bend;
+    let give = P.crease * l.len;
+    if (len < l.kept - give) { links[R.start + id.x].kept = max(len + give, l.len * GIVE); }
+    else if (len > l.kept + give) { links[R.start + id.x].kept = min(len - give, l.len); }
+    rub = (b.xyz - prev[l.b].xyz - a.xyz + prev[l.a].xyz) * (P.damp / w);
+  }
+  let f = d * (pull / (len * w)) + rub;
+  pos[l.a] = vec4f(a.xyz + f * a.w, a.w);
+  pos[l.b] = vec4f(b.xyz - f * b.w, b.w);
+}
+
+@compute @workgroup_size(256) fn clear(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x <= P.mask) { atomicStore(&counts[id.x], 0u); }
+}
+@compute @workgroup_size(64) fn sort(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x; if (i >= P.n) { return; }
+  let s = hash(cellOf(pos[i].xyz));
+  let k = atomicAdd(&counts[s], 1u);
+  if (k < SLOTS) { cells[s * SLOTS + k] = i; }
+}
+
+@compute @workgroup_size(64) fn push(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x; if (i >= P.n) { return; }
+  let p = pos[i];
+  var o = vec3f(0.0);
+  var hits = 0.0;
+  if (p.w > 0.0) {
+    let c = cellOf(p.xyz);
+    let mine = p.xyz - prev[i].xyz;
+    let home = rest[i].xyz;
+    for (var x = -1; x <= 1; x++) { for (var y = -1; y <= 1; y++) { for (var z = -1; z <= 1; z++) {
+      let cc = c + vec3i(x, y, z);
+      let s = hash(cc);
+      let m = min(atomicLoad(&counts[s]), SLOTS);
+      for (var q = 0u; q < m; q++) {
+        let j = cells[s * SLOTS + q];
+        if (j == i) { continue; }
+        let pj = pos[j];
+        let d = p.xyz - pj.xyz;
+        let d2 = dot(d, d);
+        if (d2 >= P.thick * P.thick || d2 < 1e-12) { continue; }
+        if (any(cellOf(pj.xyz) != cc)) { continue; }
+        let gap = min(P.thick, distance(home, rest[j].xyz));
+        let len = sqrt(d2);
+        if (len >= gap) { continue; }
+        let pen = gap - len;
+        let nrm = d / len;
+        let rel = mine - (pj.xyz - prev[j].xyz);
+        let t = rel - nrm * dot(rel, nrm);
+        let tl = length(t);
+        var f = 0.0;
+        if (tl > 1e-9) { f = min(1.0, P.rub * pen / tl); }
+        o += (nrm * pen - t * f) / (1.0 + pj.w);
+        hits += 1.0;
+      }
+    } } }
+  }
+  if (hits > 1.0) { o *= min(1.0, 1.5 / hits); }
+  vel[i] = vec4f(o, hits);
+}
+
+@compute @workgroup_size(64) fn land(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x; if (i >= P.n) { return; }
+  var p = pos[i].xyz;
+  let w = pos[i].w;
+  let before = prev[i].xyz;
+  var touching = vel[i].w;
+  if (w > 0.0) {
+    p += vel[i].xyz;
+    if (P.holding > 0.0) {
+      let d = p - P.hand;
+      let l = length(d);
+      if (l > hold[i].x) { p = P.hand + d * (hold[i].x / l); }
+    }
+    let c = P.thick * 0.5;
+    var nrm = vec3f(0.0);
+    var pen = 0.0;
+    let top = c - p.y;
+    let sx = P.table.x + c - abs(p.x);
+    let sz = P.table.y + c - abs(p.z);
+    if (top > 0.0 && sx > 0.0 && sz > 0.0) {
+      if (top <= sx && top <= sz) { nrm.y = 1.0; pen = top; }
+      else if (sx < sz) { nrm.x = sign(p.x); pen = sx; }
+      else { nrm.z = sign(p.z); pen = sz; }
+    } else if (p.y < P.table.z + c) { nrm.y = 1.0; pen = P.table.z + c - p.y; }
+    if (pen > 0.0) {
+      touching = 1.0;
+      p += nrm * pen;
+      let r = p - before;
+      let t = r - nrm * dot(r, nrm);
+      let tl = length(t);
+      if (tl > 1e-9) { p -= t * min(1.0, P.grip * pen / tl); }
+    }
+    if (touching > 0.0) {
+      let m = p - before;
+      let s = length(m) / (STICK * P.dt);
+      if (s < 1.0 && m.y > -0.6 * P.gravity * P.dt * P.dt) { p -= m * 0.85 * (1.0 - s); }
+    }
+    pos[i] = vec4f(p, w);
+  }
+  vel[i] = vec4f((p - before) / P.dt, touching);
+}`;
+const MAX_STEPS = 24, STRIDE = 256;
+/** Compiles the shaders. Needs no shirt, so it runs while the shirt is being cut. */
+async function gpuPrograms(device) {
+  const module = device.createShaderModule({ code: WGSL });
+  const kinds = ["uniform", "uniform", "storage", "storage", "storage", "read-only-storage", "storage", "read-only-storage", "storage", "storage"];
+  const layout = device.createBindGroupLayout({ entries: kinds.map((type, binding) => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type, hasDynamicOffset: binding < 2 } })) });
+  const pl = device.createPipelineLayout({ bindGroupLayouts: [layout] });
+  const names = ["drift", "pull", "clear", "sort", "push", "land"];
+  const made = await Promise.all(names.map((entryPoint) => device.createComputePipelineAsync({ layout: pl, compute: { module, entryPoint } })));
+  return { layout, pipe: Object.fromEntries(names.map((k, i) => [k, made[i]])) };
+}
+function gpuSolver(shirt, device, { layout, pipe }) {
+  const { n, thick, rest, ranges, linkA, linkB, linkLen } = shirt;
+  const size = 1 << Math.ceil(Math.log2(n * 2));
+  const U = GPUBufferUsage;
+  const buf = (bytes, usage) => device.createBuffer({ size: bytes, usage });
+  const from = (data, usage) => { const b = buf(data.byteLength, usage | U.COPY_DST); device.queue.writeBuffer(b, 0, data); return b; };
+  const links = new ArrayBuffer(linkA.length * 16), lu = new Uint32Array(links), lf = new Float32Array(links);
+  for (let i = 0; i < linkA.length; i++) { lu[i * 4] = linkA[i]; lu[i * 4 + 1] = linkB[i]; lf[i * 4 + 2] = lf[i * 4 + 3] = linkLen[i]; }
+  const rangeData = new Uint32Array(ranges.length * STRIDE / 4);
+  ranges.forEach((r, i) => rangeData.set([r.start, r.count, r.kind], i * STRIDE / 4));
+
+  const steps = buf(MAX_STEPS * STRIDE, U.UNIFORM | U.COPY_DST);
+  const pos = buf(n * 16, U.STORAGE | U.COPY_DST | U.COPY_SRC), prev = buf(n * 16, U.STORAGE | U.COPY_DST), vel = buf(n * 16, U.STORAGE | U.COPY_DST);
+  const hold = buf(n * 16, U.STORAGE | U.COPY_DST), linkBuf = from(new Uint8Array(links), U.STORAGE);
+  const entries = [
+    steps, from(rangeData, U.UNIFORM), pos, prev, vel, from(rest, U.STORAGE), linkBuf, hold,
+    buf(size * 4, U.STORAGE), buf(size * 64, U.STORAGE),
+  ];
+  const group = device.createBindGroup({ layout, entries: entries.map((buffer, binding) => ({ binding, resource: binding < 2 ? { buffer, size: binding ? 16 : 96 } : { buffer } })) });
+
+  // positions come back through a few buffers in turn, so drawing never waits for the card
+  const back = Array.from({ length: 3 }, () => ({ buffer: buf(n * 16, U.MAP_READ | U.COPY_DST), busy: false }));
+  const mem = new ArrayBuffer(MAX_STEPS * STRIDE), f32 = new Float32Array(mem), u32 = new Uint32Array(mem);
+  let epoch = 0, sent = 0, shown = 0;
+  const each = Math.ceil(n / 64);
+  return {
+    name: "WebGPU",
+    /** false while the card is still working through earlier frames */
+    ready: () => back.some((b) => !b.busy),
+    place(p) { epoch++; device.queue.writeBuffer(pos, 0, p); device.queue.writeBuffer(prev, 0, p); device.queue.writeBuffer(vel, 0, new Float32Array(n * 4)); device.queue.writeBuffer(linkBuf, 0, links); },
+    setHold(h) { device.queue.writeBuffer(hold, 0, h); },
+    run(list, out) {
+      if (!list.length) return;
+      list.forEach((P, i) => {
+        const o = i * STRIDE / 4;
+        f32.set([P.x, P.y, P.z, P.dt], o);
+        u32.set([n, size - 1], o + 4);
+        f32.set([thick, P.drag, TABLE.x, TABLE.z, TABLE.floor, 0, P.grip, P.rub, GRAVITY, P.top, P.stretch, P.bend, P.holding ? 1 : 0, P.pinch, P.crease, P.damp, P.air, P.settle], o + 6);
+      });
+      device.queue.writeBuffer(steps, 0, mem, 0, list.length * STRIDE);
+      const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
+      for (let s = 0; s < list.length; s++) {
+        const at = s * STRIDE;
+        const go = (name, groups, r = 0) => { pass.setPipeline(pipe[name]); pass.setBindGroup(0, group, [at, r * STRIDE]); pass.dispatchWorkgroups(groups); };
+        go("drift", each);
+        pass.setPipeline(pipe.pull);
+        for (let again = 0; again < 2; again++) ranges.forEach((r, i) => {
+          if (r.kind && again) return;
+          pass.setBindGroup(0, group, [at, i * STRIDE]); pass.dispatchWorkgroups(Math.ceil(r.count / 64));
+        });
+        go("clear", Math.ceil(size / 256)); go("sort", each); go("push", each); go("land", each);
+      }
+      pass.end();
+      const b = back.find((x) => !x.busy);
+      if (b) enc.copyBufferToBuffer(pos, 0, b.buffer, 0, n * 16);
+      device.queue.submit([enc.finish()]);
+      if (!b) return;
+      b.busy = true;
+      const mine = epoch, order = ++sent;
+      b.buffer.mapAsync(GPUMapMode.READ).then(() => {
+        if (mine === epoch && order > shown) { shown = order; out(new Float32Array(b.buffer.getMappedRange())); }
+        b.buffer.unmap();
+        b.busy = false;
+      }, () => {});
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Scene                                                                */
+/* ------------------------------------------------------------------ */
+const stage = document.getElementById("stage");
+const canvas = document.getElementById("c");
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+} catch {
+  document.getElementById("fb").style.display = "grid";
+  throw new Error("no webgl");
+}
+renderer.setClearColor(0x000000, 0);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+renderer.toneMapping = THREE.NeutralToneMapping;
+{
+  // a soft room all round for the shadows to fill with, worked out ahead of time and kept as
+  // nine numbers; then one low lamp, since creases only show when light skims across them
+  const room = [3.708, 1.723, 1.589, 0.255, 0.192, 1.037, 1.2, -0.34, -0.609];
+  const probe = new THREE.LightProbe(undefined, 0.36);
+  room.forEach((v, i) => probe.sh.coefficients[i].setScalar(v));
+  scene.add(probe);
+}
+const key = new THREE.DirectionalLight(0xfff0dc, 2.9);
+key.position.set(-6, 4.6, -3.4);
+key.castShadow = true;
+key.shadow.mapSize.setScalar(matchMedia("(pointer: coarse)").matches ? 2048 : 4096);
+Object.assign(key.shadow.camera, { left: -3.6, right: 3.6, top: 3.6, bottom: -3.6, near: 1, far: 15 });
+key.shadow.bias = -0.0004; key.shadow.normalBias = 0.022; key.shadow.radius = 5;
+scene.add(key);
+
+function paint(w, h, draw, colour = true) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c);
+  if (colour) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+const rand = (a, b) => a + Math.random() * (b - a);
+const wood = paint(1024, 1024, (x, w, h) => {
+  x.fillStyle = "#c9ae88"; x.fillRect(0, 0, w, h);
+  const planks = 5, ph = h / planks;
+  for (let p = 0; p < planks; p++) {
+    x.save();
+    x.beginPath(); x.rect(0, p * ph, w, ph); x.clip();
+    x.fillStyle = `rgba(${p % 2 ? "120,84,46" : "255,236,204"},${rand(0.05, 0.13)})`; x.fillRect(0, p * ph, w, ph);
+    const phase = rand(0, 9), wave = rand(5, 12);
+    for (let i = 0; i < 46; i++) {
+      const y0 = p * ph + (i / 46) * ph + rand(-3, 3);
+      x.strokeStyle = `rgba(112,76,40,${rand(0.04, 0.2)})`; x.lineWidth = rand(0.6, 2.6);
+      x.beginPath();
+      for (let q = 0; q <= w; q += 32) x.lineTo(q, y0 + Math.sin(q * 0.005 + phase) * wave + Math.sin(q * 0.017 + phase * 2) * 2);
+      x.stroke();
+    }
+    x.restore();
+    x.fillStyle = "rgba(60,38,18,.5)"; x.fillRect(0, p * ph, w, 2);
+  }
+});
+const table = new THREE.Mesh(
+  new RoundedBoxGeometry(TABLE.x * 2, -TABLE.floor, TABLE.z * 2, 3, 0.025),
+  new THREE.MeshStandardMaterial({ map: wood, roughness: 0.72 }),
+);
+table.position.y = TABLE.floor / 2;
+table.receiveShadow = table.castShadow = true;
+scene.add(table);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(5.6, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({
+  color: 0x141b26, roughness: 1, transparent: true,
+  alphaMap: paint(256, 256, (x, w) => {
+    const g = x.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    g.addColorStop(0.3, "#999"); g.addColorStop(1, "#000");
+    x.fillStyle = g; x.fillRect(0, 0, w, w);
+  }, false),
+}));
+ground.position.y = TABLE.floor;
+ground.receiveShadow = true;
+scene.add(ground);
+
+/* ------------------------------------------------------------------ */
+/* Cloth looks                                                          */
+/* ------------------------------------------------------------------ */
+const FABRICS = {
+  // bend: how strongly it resists creasing. drag: how much the air holds it up.
+  // crease: how far a fold gives before it stays in. damp: how dead it moves.
+  cotton: { bend: 0.035, crease: 0.045, damp: 0.07, drag: 0.4, air: 0.45, grip: 0.7, rub: 0.45, rough: 0.95, sheen: 0.25, weave: 0.5 },
+  silk: { bend: 0.004, crease: 0.08, damp: 0.025, drag: 0.5, air: 1.3, grip: 0.3, rub: 0.15, rough: 0.34, sheen: 0.8, weave: 0 },
+  denim: { bend: 0.2, crease: 0.04, damp: 0.12, drag: 0.3, air: 0.18, grip: 0.8, rub: 0.55, rough: 0.98, sheen: 0, weave: 1.5 },
+};
+const COLOURS = {
+  teal: ["#1c8496", "#f1dfb4"], ivory: ["#d3c9b4", "#b8452f"], rust: ["#b4492e", "#f3dcae"], ink: ["#262c3a", "#8fb8ff"], moss: ["#5b7048", "#eee3bd"],
+};
+const knit = paint(64, 64, (x) => {
+  // rows of little V stitches
+  x.fillStyle = "#606060"; x.fillRect(0, 0, 64, 64);
+  x.lineCap = "round";
+  for (let c = 0; c < 4; c++) for (let r = -1; r < 5; r++) for (const m of [-1, 1]) {
+    const cx = c * 16 + 8, y = r * 16;
+    x.strokeStyle = "#d8d8d8"; x.lineWidth = 5; x.beginPath(); x.moveTo(cx + m * 6, y); x.lineTo(cx + m * 1.5, y + 14); x.stroke();
+  }
+}, false);
+knit.wrapS = knit.wrapT = THREE.RepeatWrapping;
+knit.repeat.set(100, 50);
+knit.anisotropy = 16;
+let yarnTile;
+function yarn() {
+  if (yarnTile) return yarnTile;
+  yarnTile = document.createElement("canvas"); yarnTile.width = yarnTile.height = 256;
+  const x = yarnTile.getContext("2d"), px = x.createImageData(256, 256), d = px.data;
+  for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = 128 + (Math.random() - 0.5) * 42; d[i + 3] = 255; }
+  x.putImageData(px, 0, 0);
+  return yarnTile;
+}
+/** Both panels side by side: front on the left, back on the right */
+function shirtPrint(colour, print) {
+  const [base, ink] = COLOURS[colour];
+  return paint(2048, 1024, (x) => {
+    const S = 1024 / 3.6;
+    x.fillStyle = base; x.fillRect(0, 0, 2048, 1024);
+    ["front", "back"].forEach((side, i) => {
+      x.save();
+      x.beginPath(); x.rect(i * 1024, 0, 1024, 1024); x.clip();
+      x.translate(i * 1024 + 512, 512); x.scale(S, -S);
+      x.fillStyle = x.strokeStyle = ink;
+      if (print === "stripes") for (let y = -1.2; y < 0.95; y += 0.2) x.fillRect(-1.8, y, 3.6, 0.075);
+      if (print === "sun" && side === "front") {
+        x.save();
+        x.beginPath(); x.arc(0, 0.2, 0.5, 0, 7); x.clip();
+        x.fillRect(-0.6, 0.12, 1.2, 0.7);
+        for (let k = 0, y = 0.08; k < 6; k++) { const t = 0.085 - k * 0.012; x.fillRect(-0.6, y - t, 1.2, t); y -= 0.115; }
+        x.restore();
+      }
+      if (print === "checks") {
+        x.globalAlpha = 0.32;
+        for (let k = -1.8; k < 1.8; k += 0.3) { x.fillRect(k, -1.8, 0.15, 3.6); x.fillRect(-1.8, k, 3.6, 0.15); }
+        x.globalAlpha = 1;
+      }
+      // the sleeves are sewn on: a soft ridge with its shadow
+      for (const m of [-1, 1]) for (const [off, w, style] of [[0, 0.02, "rgba(0,0,0,.2)"], [0.016, 0.012, "rgba(255,255,255,.1)"]]) {
+        x.strokeStyle = style; x.lineWidth = w;
+        x.beginPath(); x.moveTo(m * (0.99 + off), 1.2); x.quadraticCurveTo(m * (0.79 + off), 0.86, m * (0.93 + off), 0.44); x.stroke();
+      }
+      // the sewing: a ribbed collar, and a double row of stitches at the hem and cuffs
+      const trace = (pts, w, style, dash) => {
+        x.strokeStyle = style; x.lineWidth = w; x.setLineDash(dash || []);
+        x.beginPath(); pts.forEach((p) => x.lineTo(p[0], p[1])); x.stroke(); x.setLineDash([]);
+      };
+      for (const run of outlineRuns(DIP[side])) {
+        if (run.name === "neck") {
+          trace(run.pts, 0.2, base); trace(run.pts, 0.2, "rgba(0,0,0,.16)"); trace(run.pts, 0.2, "rgba(0,0,0,.14)", [0.008, 0.014]);
+        } else if (!run.sewn) for (const d of [0.075, 0.1]) stitch(x, run.pts, d);
+      }
+      x.restore();
+    });
+    // yarn is never one flat colour
+    x.globalCompositeOperation = "overlay"; x.fillStyle = x.createPattern(yarn(), "repeat"); x.fillRect(0, 0, 2048, 1024);
+  });
+  function stitch(x, pts, inset) {
+    x.strokeStyle = "rgba(0,0,0,.28)"; x.lineWidth = 0.008; x.setLineDash([0.024, 0.014]);
+    x.beginPath();
+    pts.forEach((p, i) => {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      x.lineTo(p[0] + (b[1] - a[1]) / l * inset, p[1] - (b[0] - a[0]) / l * inset);
+    });
+    x.stroke(); x.setLineDash([]);
+  }
+}
+const look = { side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, bumpMap: knit, vertexColors: true };
+const outside = new THREE.MeshPhysicalMaterial(look);
+const inside = new THREE.MeshPhysicalMaterial({ ...look, side: THREE.BackSide, color: 0x9a9a9a });
+outside.shadowSide = THREE.DoubleSide;
+
+/* ------------------------------------------------------------------ */
+/* The shirt on screen                                                  */
+/* ------------------------------------------------------------------ */
+let shirt, solver, points, geo, meshes = [], fresh = false;
+let energy = 1, last3 = null;
+function dress(s) {
+  for (const m of meshes) scene.remove(m);
+  shirt = s;
+  points = new Float32Array(s.n * 4);
+  geo = new THREE.BufferGeometry();
+  const v = s.draw.sim.length;
+  geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(v * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(v * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(v * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute("uv", new THREE.BufferAttribute(s.draw.uv, 2));
+  geo.setIndex(new THREE.BufferAttribute(s.draw.index, 1));
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 20);
+  meshes = [outside, inside].map((m) => { const o = new THREE.Mesh(geo, m); o.frustumCulled = false; o.receiveShadow = true; scene.add(o); return o; });
+  meshes[0].castShadow = true;
+}
+let simNormal, around, shade, lit;
+/** Threads bend smoothly between the simulated points: draw each a little toward its neighbours */
+let smooth, spare;
+function soften() {
+  const n = shirt.n;
+  const { ring } = shirt.draw;
+  if (!smooth || smooth.length !== n * 4) { smooth = new Float32Array(n * 4); spare = new Float32Array(n * 4); }
+  let from = points, into = spare;
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < n; i++) {
+      let x = 0, y = 0, z = 0;
+      const a = ring.at[i], b = ring.at[i + 1], w = 0.6 / (b - a);
+      for (let k = a; k < b; k++) { const j = ring.to[k] * 4; x += from[j]; y += from[j + 1]; z += from[j + 2]; }
+      into[i * 4] = from[i * 4] * 0.4 + x * w; into[i * 4 + 1] = from[i * 4 + 1] * 0.4 + y * w; into[i * 4 + 2] = from[i * 4 + 2] * 0.4 + z * w;
+    }
+    from = into; into = from === spare ? smooth : spare;
+  }
+  return from;
+}
+/** Copies the simulated points into the drawn mesh and works out which way each one faces */
+function drape() {
+  const points = soften();
+  const { sim, index } = shirt.draw;
+  const p = geo.attributes.position.array, q = geo.attributes.normal.array;
+  if (!simNormal || simNormal.length !== shirt.n * 3) { simNormal = new Float32Array(shirt.n * 3); around = new Float32Array(shirt.n * 4); shade = new Float32Array(shirt.n); lit = new Float32Array(shirt.n); }
+  simNormal.fill(0); around.fill(0); lit.fill(0);
+  for (let i = 0; i < index.length; i += 3) {
+    const a = sim[index[i]], b = sim[index[i + 1]], c = sim[index[i + 2]];
+    const ax = points[a * 4], ay = points[a * 4 + 1], az = points[a * 4 + 2];
+    const ux = points[b * 4] - ax, uy = points[b * 4 + 1] - ay, uz = points[b * 4 + 2] - az;
+    const vx = points[c * 4] - ax, vy = points[c * 4 + 1] - ay, vz = points[c * 4 + 2] - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    for (const k of [a, b, c]) {
+      simNormal[k * 3] += nx; simNormal[k * 3 + 1] += ny; simNormal[k * 3 + 2] += nz;
+      around[k * 4] += ax * 3 + ux + vx; around[k * 4 + 1] += ay * 3 + uy + vy; around[k * 4 + 2] += az * 3 + uz + vz; around[k * 4 + 3] += 3;
+    }
+  }
+  // the bottom of a crease sees less light: darken points that sit below their neighbours
+  for (let i = 0; i < shirt.n; i++) {
+    const w = 1 / (around[i * 4 + 3] || 1), l = 1 / (Math.hypot(simNormal[i * 3], simNormal[i * 3 + 1], simNormal[i * 3 + 2]) || 1);
+    const deep = ((around[i * 4] * w - points[i * 4]) * simNormal[i * 3] + (around[i * 4 + 1] * w - points[i * 4 + 1]) * simNormal[i * 3 + 1] + (around[i * 4 + 2] * w - points[i * 4 + 2]) * simNormal[i * 3 + 2]) * l / shirt.h;
+    shade[i] = Math.max(0.45, Math.min(1.08, 1 - deep * 2.6));
+  }
+  // average each point's direction and shade with its neighbours', so no single triangle shows
+  around.fill(0);
+  for (let i = 0; i < shirt.n * 3; i += 3) {
+    const l = 1 / (Math.hypot(simNormal[i], simNormal[i + 1], simNormal[i + 2]) || 1);
+    simNormal[i] *= l; simNormal[i + 1] *= l; simNormal[i + 2] *= l;
+  }
+  for (let i = 0; i < index.length; i += 3) {
+    const a = sim[index[i]], b = sim[index[i + 1]], c = sim[index[i + 2]];
+    const x = simNormal[a * 3] + simNormal[b * 3] + simNormal[c * 3], y = simNormal[a * 3 + 1] + simNormal[b * 3 + 1] + simNormal[c * 3 + 1], z = simNormal[a * 3 + 2] + simNormal[b * 3 + 2] + simNormal[c * 3 + 2];
+    const t = (shade[a] + shade[b] + shade[c]) / 3;
+    for (const k of [a, b, c]) { around[k * 4] += x; around[k * 4 + 1] += y; around[k * 4 + 2] += z; around[k * 4 + 3] += t; }
+    lit[a]++; lit[b]++; lit[c]++;
+  }
+  for (let i = 0; i < shirt.n; i++) { simNormal[i * 3] = around[i * 4]; simNormal[i * 3 + 1] = around[i * 4 + 1]; simNormal[i * 3 + 2] = around[i * 4 + 2]; shade[i] = around[i * 4 + 3] / (lit[i] || 1); }
+  const tone = geo.attributes.color.array;
+  for (let i = 0; i < sim.length; i++) {
+    const s = sim[i], l = 1 / (Math.hypot(simNormal[s * 3], simNormal[s * 3 + 1], simNormal[s * 3 + 2]) || 1);
+    for (let k = 0; k < 3; k++) { tone[i * 3 + k] = shade[s]; p[i * 3 + k] = points[s * 4 + k]; q[i * 3 + k] = simNormal[s * 3 + k] * l; }
+  }
+  geo.attributes.color.needsUpdate = geo.attributes.position.needsUpdate = geo.attributes.normal.needsUpdate = true;
+}
+function receive(p) {
+  // how far the average point moved since last time: tells us when the shirt has settled
+  let sum = 0;
+  for (let i = 0; i < p.length; i += 4) sum += Math.abs(p[i] - points[i]) + Math.abs(p[i + 1] - points[i + 1]) + Math.abs(p[i + 2] - points[i + 2]);
+  energy = sum / shirt.n;
+  points.set(p);
+  fresh = true;
+}
+function place(fn) {
+  const p = new Float32Array(shirt.n * 4);
+  for (let i = 0; i < shirt.n; i++) {
+    const [x, y, z] = fn(shirt.rest[i * 4], shirt.rest[i * 4 + 1], shirt.rest[i * 4 + 2]);
+    p[i * 4] = x; p[i * 4 + 1] = y; p[i * 4 + 2] = z; p[i * 4 + 3] = 1;
+  }
+  hand = null; solver.setHold(new Float32Array(shirt.n * 4));
+  solver.place(p); points.set(p); fresh = true; calm = 0;
+  wake();
+}
+/** Laid out, but a touch too small a space for it: the spare cloth settles into soft creases */
+function layFlat(fuss = 1) {
+  const a = rand(0, 6), b = rand(0, 6);
+  place((x, y, z) => {
+    // a few long soft folds running at a slant
+    const w = Math.sin(x * 4.2 + z * 2.6 + a) * 0.55 + Math.sin(z * 5.1 - x * 2.2 + b) * 0.45;
+    return [x * (1 - 0.045 * fuss) + 0.012 * w * fuss, y + (0.09 + 0.08 * w) * fuss, z * (1 - 0.035 * fuss)];
+  });
+}
+function dropIt() {
+  const e = new THREE.Euler(rand(0.7, 1.5) * (Math.random() < 0.5 ? -1 : 1), rand(-3, 3), rand(-0.6, 0.6)), v = new THREE.Vector3();
+  const f = rand(0, 6);
+  place((x, y, z) => { v.set(x, y + 0.16 * Math.sin(x * 2.4 + z * 1.7 + f), z).applyEuler(e); return [v.x * 0.96, v.y + 1.95, v.z]; });
+}
+
+/* ------------------------------------------------------------------ */
+/* Controls                                                             */
+/* ------------------------------------------------------------------ */
+let calm = 0;                                  // seconds since the shirt was last disturbed
+function setFabric(name) {
+  const f = FABRICS[name];
+  for (const m of [outside, inside]) { m.roughness = f.rough; m.sheen = f.sheen; m.sheenRoughness = 0.5; m.bumpScale = f.weave; m.needsUpdate = true; }
+  calm = 0; wake();
+}
+const prints = {};
+function setPrint() {
+  const k = colour.get() + print.get(), t = (prints[k] ||= shirtPrint(colour.get(), print.get()));
+  // ink sits on the outside only; stripes and checks are knitted in, so they show through
+  outside.map = t;
+  inside.map = print.get() === "sun" ? (prints[colour.get()] ||= paint(8, 8, (x) => { x.fillStyle = COLOURS[colour.get()][0]; x.fillRect(0, 0, 8, 8); })) : t;
+  outside.sheenColor.set(COLOURS[colour.get()][0]).lerp(new THREE.Color(1, 1, 1), 0.5);
+  outside.needsUpdate = inside.needsUpdate = true;
+  wake();
+}
+const fabric = cycler("fabric", "shirt:fabric", Object.keys(FABRICS), "fabric", setFabric, "cotton");
+const colour = cycler("colour", "shirt:colour", Object.keys(COLOURS), "colour", () => setPrint(), "ivory");
+const print = cycler("print", "shirt:print", ["plain", "stripes", "sun", "checks"], "print", () => setPrint(), "sun");
+const slow = toggle("slow", "shirt:slow", () => wake());
+document.getElementById("reset").addEventListener("click", () => { Object.assign(view, HOME); if (solver) layFlat(); });
+document.getElementById("drop").addEventListener("click", () => solver && dropIt());
+
+/* ------------------------------------------------------------------ */
+/* Pointer. The hand holds a pinch of cloth a little above the table,   */
+/* always right under the cursor. Reaching past the back edge of the    */
+/* table lifts it; so does scrolling while holding.                     */
+/* ------------------------------------------------------------------ */
+const HOME = { yaw: 0.3, pitch: 0.95, zoom: 1 };
+const view = { ...HOME, dist: 12, fit: 12, y: 0, p: 0 };
+view.y = view.yaw; view.p = view.pitch;
+const LIFT = 0.34, PINCH = 0.06, TOP = 14;
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(), hit = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0), FRONT = new THREE.Vector3(0, 0, 1);
+let hand = null, ptr = null;                   // hand: { at, goal height, ... } while cloth is held
+function aim(e) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+}
+function pick() {
+  ray.setFromCamera(ndc, camera);
+  const h = ray.intersectObjects(meshes, false);
+  // the shirt may be behind the table's edge
+  const t = ray.intersectObject(table, false)[0];
+  return h.length && (!t || h[0].distance < t.distance + 0.02) ? h[0].point : null;
+}
+/** Where the hand should be: on the line under the cursor, at the height it is held */
+function reach(out) {
+  ray.setFromCamera(ndc, camera);
+  plane.set(UP, -hand.height);
+  const ok = ray.ray.intersectPlane(plane, out);
+  const away = FRONT.set(Math.sin(view.y), 0, Math.cos(view.y)), edge = -2.3;   // the far side, wherever the view has turned
+  if (!ok || out.dot(away) < edge) {
+    plane.set(away, -edge);
+    if (!ray.ray.intersectPlane(plane, out)) return false;
+  }
+  out.x = Math.max(-3.6, Math.min(3.6, out.x)); out.z = Math.max(-3.6, Math.min(3.6, out.z)); out.y = Math.max(shirt.thick, Math.min(3, out.y));
+  return true;
+}
+canvas.addEventListener("pointerdown", (e) => {
+  if (ptr || !solver) return;
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
+  canvas.classList.add("dragging");
+  aim(e);
+  const at = pick();
+  ptr = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  if (at) {
+    const h = new Float32Array(shirt.n * 4), r = PINCH + shirt.h;
+    for (let i = 0; i < h.length; i += 4) {
+      const dx = points[i] - at.x, dy = points[i + 1] - at.y, dz = points[i + 2] - at.z;
+      if (dx * dx + dy * dy + dz * dz < r * r) { h[i] = dx; h[i + 1] = dy; h[i + 2] = dz; h[i + 3] = 1; }
+    }
+    reachFrom(shirt, h);
+    solver.setHold(h);
+    hand = { at: at.clone(), pinch: 1, height: at.y, top: Math.max(0, at.y) + LIFT };
+  }
+  calm = 0; wake();
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!ptr) { aim(e); canvas.classList.toggle("over", !!(shirt && pick())); return; }
+  if (e.pointerId !== ptr.id) return;
+  aim(e);
+  if (!hand) {
+    view.yaw -= (e.clientX - ptr.x) * 0.006;
+    view.pitch = Math.max(0.3, Math.min(1.5, view.pitch + (e.clientY - ptr.y) * 0.005));
+  }
+  ptr.x = e.clientX; ptr.y = e.clientY;
+  wake();
+});
+function letGo(e) {
+  if (!ptr || e.pointerId !== ptr.id) return;
+  if (hand) calm = 0;
+  else {
+    // the table swings back to where it started, the short way round
+    const turn = Math.PI * 2;
+    view.y -= Math.round((view.y - HOME.yaw) / turn) * turn;
+    view.yaw = HOME.yaw; view.pitch = HOME.pitch;
+  }
+  ptr = null; hand = null;
+  canvas.classList.remove("dragging");
+  wake();
+}
+canvas.addEventListener("pointerup", letGo);
+canvas.addEventListener("pointercancel", letGo);
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (hand) hand.top = Math.max(shirt.thick, Math.min(2.8, hand.top - e.deltaY * 0.0022));
+  else view.zoom = Math.max(0.45, Math.min(1.5, view.zoom * Math.exp(e.deltaY * 0.0012)));
+  wake();
+}, { passive: false });
+canvas.addEventListener("dblclick", (e) => { aim(e); if (!pick()) { Object.assign(view, HOME); wake(); } });
+
+/* ------------------------------------------------------------------ */
+/* Camera, loop                                                         */
+/* ------------------------------------------------------------------ */
+const probe = new THREE.Vector3();
+function look_(d) {
+  const c = Math.cos(view.p);
+  camera.position.set(d * Math.sin(view.y) * c, d * Math.sin(view.p), d * Math.cos(view.y) * c);
+  camera.lookAt(0, -0.1, 0);
+}
+/** The nearest distance at which the shirt is on screen with room to move it */
+function fit() {
+  const y = view.y, p = view.p;
+  view.y = HOME.yaw; view.p = HOME.pitch;
+  let lo = 2, hi = 60;
+  for (let k = 0; k < 24; k++) {
+    const mid = (lo + hi) / 2;
+    look_(mid); camera.updateMatrixWorld(true);
+    let ok = true;
+    for (const x of [-1, 1]) for (const z of [-1, 1]) {
+      probe.set(x * 1.72, 0, z * 1.42).project(camera);
+      if (Math.abs(probe.x) > 0.95 || Math.abs(probe.y) > 0.93) ok = false;
+    }
+    if (ok) hi = mid; else lo = mid;
+  }
+  view.fit = hi; view.y = y; view.p = p;
+}
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  if (!w || !h) return;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  fit();
+  view.dist = view.fit * view.zoom;
+  wake();
+}
+let awake = false, last = 0, owed = 0;
+function wake() { if (!awake && solver) { awake = true; last = performance.now(); requestAnimationFrame(frame); } }
+function frame(now) {
+  const real = Math.min(0.05, Math.max(0, (now - last) / 1000));
+  last = now;
+  const time = real * (slow.get() ? 0.2 : 1), k60 = real * 60;
+
+  owed = solver.ready() ? Math.min(owed + time / solver.dt, solver.max) : 0;
+  const count = Math.floor(owed);
+  owed -= count;
+  const f = FABRICS[fabric.get()], top = TOP, steps = [];
+  const from = hand && hand.at.clone();
+  if (hand) {
+    hand.pinch += (0.6 - hand.pinch) * Math.min(1, 9 * time);   // fingers closing
+    hand.height += (hand.top - hand.height) * Math.min(1, 7 * time);
+    if (reach(hit)) {
+      const d = hit.sub(hand.at).multiplyScalar(1 - Math.pow(0.22, k60)), most = top * 0.9 * count * solver.dt;
+      if (d.length() > most) d.setLength(most);
+      hand.at.add(d);
+    }
+  }
+  calm = hand ? 0 : calm + time;
+  // cloth that touches something loses its motion at once, and more so once let go
+  const settle = 5 + Math.max(0, Math.min(1, (calm - 0.4) / 0.8)) * 25;
+  for (let s = 1; s <= count; s++) {
+    const t = s / count;
+    steps.push({
+      x: hand ? from.x + (hand.at.x - from.x) * t : 0, y: hand ? from.y + (hand.at.y - from.y) * t : 0, z: hand ? from.z + (hand.at.z - from.z) * t : 0,
+      dt: solver.dt, drag: f.drag, settle, stretch: 1, bend: f.bend, grip: f.grip, rub: f.rub, top, holding: !!hand, crease: f.crease, damp: f.damp, air: f.air, pinch: hand ? hand.pinch : 1,
+    });
+  }
+  // under a tenth of a millimetre a frame nobody can see it move: stop, and let the card rest
+  const settled = !hand && calm > 1.2 && energy < shirt.h * 4e-3 * calm;
+  if (steps.length && !settled) solver.run(steps, receive);
+  if (fresh) { drape(); fresh = false; }
+
+  const ease = 1 - Math.pow(ptr ? 0.8 : 0.9, k60);
+  view.y += (view.yaw - view.y) * ease; view.p += (view.pitch - view.p) * ease;
+  view.dist += (view.fit * view.zoom - view.dist) * ease;
+  look_(view.dist);
+  renderer.render(scene, camera);
+
+  const turning = Math.abs(view.yaw - view.y) + Math.abs(view.pitch - view.p) + Math.abs(view.fit * view.zoom - view.dist) > 1e-3;
+  if (!settled || ptr || turning) requestAnimationFrame(frame);
+  else awake = false;
+}
+
+/* ------------------------------------------------------------------ */
+/* Start: on the graphics card if the browser allows it, with a coarser */
+/* shirt on the processor if not. Adding ?cpu to the address forces it. */
+/* The page has already asked for both; here the parts are put together */
+/* with breaks in between, so nothing freezes on a slow device.         */
+/* ------------------------------------------------------------------ */
+const breathe = () => (globalThis.scheduler?.yield ? scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
+let next = null;                                // the solver waits here until the shirt can be drawn
+async function onProcessor() {
+  const s = (early.wants ? await early.cut(early.coarse) : await early.shirt) || (await sew(early.coarse));
+  await breathe();
+  dress(s);
+  next = Object.assign(cpuSolver(s), { dt: 1 / 480, max: 10 });
+}
+async function onCard() {
+  const device = await early.card;
+  if (!device) return false;
+  try {
+    const programs = gpuPrograms(device);
+    programs.catch(() => {});
+    const s = (await early.shirt) || (await sew(early.fine));
+    const made = await programs;
+    await breathe();
+    const g = gpuSolver(s, device, made);
+    dress(s);
+    next = Object.assign(g, { dt: 1 / 600, max: 20 });
+    device.lost.then(async (why) => {
+      if (why.reason === "destroyed") return;
+      solver = null; awake = false;
+      await onProcessor(); await begin();
+    });
+    return true;
+  } catch (e) { console.warn("WebGPU unavailable, using the processor:", e.message); return false; }
+}
+async function begin() {
+  // compile what will be drawn off to the side: the picture stays up until that is done
+  try { await renderer.compileAsync(scene, camera); } catch {}
+  await breathe();
+  solver = next;
+  document.getElementById("engine").innerHTML = `<b>${solver.name}</b> &nbsp;${shirt.n.toLocaleString("en")} points`;
+  layFlat(0.35);
+  requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add("live")));
+}
+resize();
+setFabric(fabric.get());
+await breathe();
+setPrint();
+await breathe();
+if (!(await onCard())) await onProcessor();
+await begin();
+new ResizeObserver(resize).observe(stage);
+</script>
+</body>
+</html>
