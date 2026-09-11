@@ -460,6 +460,14 @@ export const playground: PlaygroundItem[] = [
     image: "/images/projects/cradle.webp",
     stack: ["three.js", "WebGL", "Web Audio"],
   },
+  {
+    id: "shirt",
+    name: "Shirt",
+    blurb: "A T-shirt on a table, simulated live on your graphics card. Fold it, lift it, drop it in a heap, and switch between cotton, silk and denim.",
+    live: "/playground/shirt.html",
+    image: "/images/projects/shirt.webp",
+    stack: ["WebGPU", "WGSL", "three.js"],
+  },
 ];
 
 /** Same groups as the resume. `icon` is a Simple Icons slug where one exists. */
