@@ -1,4 +1,5 @@
 import Image from "next/image";
+import BannerGame from "./BannerGame";
 
 /**
  * The street banner, built from layers so day and night can play as a short
@@ -10,6 +11,10 @@ import Image from "next/image";
  * behind the mountains. Everything is driven by one CSS number, --day
  * (0 = night, 1 = day), which transitions when <html data-theme> changes.
  * See the .banner rules in globals.css.
+ *
+ * The street images go through Next's image optimiser, so phones get a
+ * ~640px version instead of the 1983px original. The day street (only needed
+ * once someone switches theme) loads at low priority.
  */
 
 /** A pixel circle as SVG rects. `shade` marks pixels drawn darker (moon craters, sun rim). */
@@ -91,7 +96,7 @@ export default function Banner() {
         alt="Pixel-art Japanese countryside street at night"
         fill
         preload
-        unoptimized
+        fetchPriority="high"
         sizes="(min-width: 48rem) 45.5rem, 100vw"
         className="banner-street-night object-cover"
       />
@@ -100,10 +105,12 @@ export default function Banner() {
         alt=""
         fill
         loading="eager"
-        unoptimized
+        fetchPriority="low"
         sizes="(min-width: 48rem) 45.5rem, 100vw"
         className="banner-street-day object-cover"
       />
+
+      <BannerGame />
     </div>
   );
 }

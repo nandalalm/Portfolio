@@ -10,14 +10,15 @@ const button =
 export default function Profile() {
   return (
     <section id="top" aria-label="Profile" className="column pt-5">
-      {/* The street plays a short time-lapse when the theme changes. The game comes in stage 3. */}
+      {/* The street plays a time-lapse on theme change, and hosts the "last train" game */}
       <div className="full-only">
         <Banner />
       </div>
 
       <div className="px-1 sm:px-4">
         {/* Avatar overlaps the banner's bottom edge; scratch it to reveal the real photo */}
-        <div className="full-only">
+        {/* Steps aside while the banner game is open, so it doesn't cover the road */}
+        <div className="full-only avatar-slot">
           <ScratchAvatar photo="/images/profile.webp" avatar="/images/avatar.webp" name={site.name} />
         </div>
 
