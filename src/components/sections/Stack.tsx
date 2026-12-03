@@ -1,5 +1,5 @@
 import { stack } from "@/lib/content";
-import { TechIcon } from "../icons";
+import { TechIcon } from "../TechIcon";
 import SectionTitle from "./SectionTitle";
 
 export default function Stack() {

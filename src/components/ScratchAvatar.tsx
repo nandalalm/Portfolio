@@ -144,7 +144,7 @@ export default function ScratchAvatar({ photo, avatar, name }: { photo: string; 
       <button
         type="button"
         onClick={state === "revealed" ? restore : reveal}
-        className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-line-strong bg-bg px-2 py-0.5 font-pixel text-[0.6875rem] text-muted transition-colors hover:text-ink"
+        className="absolute -bottom-3 left-1/2 inline-flex min-h-6 -translate-x-1/2 items-center whitespace-nowrap rounded-full border border-line-strong bg-bg px-2.5 font-pixel text-[0.6875rem] text-muted transition-colors hover:text-ink"
       >
         {state === "revealed" ? "↺ avatar" : "scratch me"}
       </button>
