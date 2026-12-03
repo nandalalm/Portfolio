@@ -224,6 +224,26 @@ html.intro [data-panel]:not(.filled):not([data-panel="keep"]) > :not(.panel-ink)
   }
 }
 
+/* While the banner game is open, the avatar steps aside so the road is clear */
+.avatar-slot {
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+}
+:root[data-playing] .avatar-slot {
+  opacity: 0;
+  transform: translateY(0.75rem);
+  pointer-events: none;
+}
+
+/* The compact-view switch only applies to the home page */
+.view-toggle {
+  display: none;
+}
+:root[data-home] .view-toggle {
+  display: contents;
+}
+
 /* Compact view: a one-glance résumé */
 :root[data-view="compact"] .full-only,
 :root:not([data-view="compact"]) .compact-only {

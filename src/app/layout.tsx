@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Pixelify_Sans, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import Header from "@/components/sections/Header";
 
 const body = Plus_Jakarta_Sans({ variable: "--font-body", subsets: ["latin"] });
 const pixel = Pixelify_Sans({ variable: "--font-pixel-face", subsets: ["latin"] });
@@ -47,7 +48,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: prePaintScript }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <Header />
+        {children}
+      </body>
     </html>
   );
 }
