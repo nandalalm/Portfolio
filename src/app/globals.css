@@ -99,7 +99,7 @@ body {
 
 .banner {
   --day: 0;
-  transition: --day 2.2s cubic-bezier(0.45, 0, 0.25, 1);
+  transition: --day 3s cubic-bezier(0.45, 0, 0.25, 1); /* TIMELAPSE_MS in street/stars.ts */
 
   --moon: clamp(0, var(--day) * 1.8, 1); /* 0 up → 1 set */
   --sun: clamp(0, (var(--day) - 0.35) / 0.65, 1); /* 0 below → 1 risen */
@@ -113,21 +113,44 @@ body {
 .banner-sky {
   background: linear-gradient(
     to bottom,
-    color-mix(in oklab, color-mix(in oklab, #0a1640, #2e2f6b calc(var(--k1) * 100%)), #7395dc calc(var(--k2) * 100%)) 0%,
-    color-mix(in oklab, color-mix(in oklab, #15296a, #7d5a96 calc(var(--k1) * 100%)), #d9a9c2 calc(var(--k2) * 100%)) 20%,
-    color-mix(in oklab, color-mix(in oklab, #23407e, #e08a8f calc(var(--k1) * 100%)), #f7b878 calc(var(--k2) * 100%)) 38%
+    color-mix(
+        in oklab,
+        color-mix(in oklab, #0a1640, #2e2f6b calc(var(--k1) * 100%)),
+        #7395dc calc(var(--k2) * 100%)
+      )
+      0%,
+    color-mix(
+        in oklab,
+        color-mix(in oklab, #15296a, #7d5a96 calc(var(--k1) * 100%)),
+        #d9a9c2 calc(var(--k2) * 100%)
+      )
+      20%,
+    color-mix(
+        in oklab,
+        color-mix(in oklab, #23407e, #e08a8f calc(var(--k1) * 100%)),
+        #f7b878 calc(var(--k2) * 100%)
+      )
+      38%
   );
 }
 
+/* Stars fade with the dawn; during the time-lapse StarTrails draws them streaking instead */
 .banner-stars {
-  opacity: calc(1 - clamp(0, var(--day) * 2.5, 1));
+  opacity: calc(1 - clamp(0, var(--day) * 2.2, 1));
+}
+.banner[data-timelapse] .banner-stars {
+  visibility: hidden;
 }
 .twinkle {
-  animation: twinkle 3.2s ease-in-out infinite;
+  animation: twinkle var(--tw, 3.2s) ease-in-out infinite;
 }
 @keyframes twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
   50% {
-    opacity: 0.25;
+    opacity: 0.2;
   }
 }
 
@@ -142,9 +165,10 @@ body {
   top: calc(13% + var(--moon) * 40%);
 }
 .banner-sun {
-  left: 87%;
-  width: 3.2%;
-  top: calc(58% - var(--sun) * 33%);
+  /* rises to the painted sun in the day picture: (1734, 293) of 1983×793 */
+  left: 87.45%;
+  width: 2.5%;
+  top: calc(58% - var(--sun) * 21.2%);
 }
 .banner-glow {
   position: absolute;
@@ -153,101 +177,755 @@ body {
   pointer-events: none;
 }
 .banner-glow-moon {
-  background: radial-gradient(closest-side, rgb(243 235 196 / 0.35), transparent);
+  background: radial-gradient(
+    closest-side,
+    rgb(243 235 196 / 0.35),
+    transparent
+  );
   opacity: calc(1 - var(--moon));
 }
 .banner-glow-sun {
-  background: radial-gradient(closest-side, rgb(255 214 140 / 0.55), transparent);
+  background: radial-gradient(
+    closest-side,
+    rgb(255 214 140 / 0.55),
+    transparent
+  );
+}
+/* by day the sun gently brightens and dims; its glow follows without growing */
+.banner-sun > svg {
+  animation: sun-pulse 5s ease-in-out infinite;
+}
+.banner-sun .banner-glow-sun {
+  animation: sun-glow 5s ease-in-out infinite;
+}
+@keyframes sun-pulse {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.38) saturate(1.12);
+  }
+}
+/* the moon too, softly, like the lamps */
+.banner-moon > svg {
+  animation: moon-pulse 4.5s ease-in-out infinite;
+}
+.banner-moon .banner-glow-moon {
+  animation: moon-glow 4.5s ease-in-out infinite;
+}
+@keyframes moon-pulse {
+  0%,
+  100% {
+    filter: brightness(0.95);
+  }
+  50% {
+    filter: brightness(1.22);
+  }
+}
+@keyframes moon-glow {
+  0%,
+  100% {
+    filter: brightness(0.75);
+  }
+  50% {
+    filter: brightness(1.35);
+  }
+}
+@keyframes sun-glow {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
-/* The day street fades in over the night street as the lights go off */
-.banner-street-day {
+/* The day sky and day street fade in as the lights go off */
+.banner-street-day,
+.banner-sky-day {
   opacity: clamp(0, (var(--day) - 0.3) / 0.45, 1);
+}
+/* …and the night street fades out, so its (slightly different) mountains
+   never peek out behind the day ones as a dark outline */
+.banner-street-night {
+  opacity: calc(1 - clamp(0, (var(--day) - 0.3) / 0.45, 1));
 }
 
 /*
- * Build-in (first visit): panels on screen get an inked border and a flash of
- * halftone, then their content fades in. Panels marked data-panel="keep"
- * (the banner) stay visible and only get the ink.
+ * First-load intro (intro-script.ts): the page drawn like a manga page. Until the
+ * intro takes over, a plain veil in the page colour keeps the page from
+ * flashing (html.intro is set before paint by the layout's script).
  */
-[data-panel] > * {
-  transition: opacity 0.45s ease;
-}
-html.intro [data-panel]:not(.filled):not([data-panel="keep"]) > :not(.panel-ink) {
-  opacity: 0;
-}
-.panel-ink {
-  position: absolute;
+html.intro body::after {
+  content: "";
+  position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: 60;
+  background: var(--bg);
+}
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
   pointer-events: none;
-  transition: opacity 0.4s ease;
 }
-.panel-ink.done {
-  opacity: 0;
+.sheet svg {
+  display: block;
 }
-.panel-ink svg {
-  position: absolute;
-  inset: 0;
-  overflow: visible;
+.sheet-veil {
+  fill: var(--bg);
 }
-.panel-ink rect {
+.sheet-ink {
   fill: none;
   stroke: var(--ink);
-  stroke-width: 2.5;
+  stroke-width: 1;
   stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: ink-draw 0.48s cubic-bezier(0.65, 0, 0.35, 1) var(--delay, 0s) forwards;
+  stroke-linejoin: round;
 }
-.panel-tone {
-  position: absolute;
-  inset: 3px;
-  border-radius: inherit;
-  background: radial-gradient(circle, var(--ink) 0.9px, transparent 1.3px) 0 0 / 6px 6px;
+.sheet-ink.part {
+  stroke-width: 0.6;
+  opacity: 0.45;
+}
+.sheet-hatch-line {
+  stroke: var(--ink);
+  stroke-width: 0.6;
+  opacity: 0.22;
+}
+/* the sketch stage: the real page in monochrome pencil, easing back to colour */
+html:has(.sheet) body > :not(.sheet) {
+  transition: filter 0.7s ease;
+}
+html.sketching body > :not(.sheet) {
+  filter: grayscale(1) contrast(1.25) brightness(1.06);
+  transition: none;
+}
+
+/*
+ * Street life on the banner (components/street). Night-only and day-only
+ * layers follow --day like the street pictures do.
+ */
+.street-life .night-only {
+  opacity: calc(1 - clamp(0, (var(--day) - 0.3) / 0.45, 1));
+}
+.street-life .day-only {
+  opacity: clamp(0, (var(--day) - 0.3) / 0.45, 1);
+}
+.street-life[data-paused] *,
+.street-life[data-paused] {
+  animation-play-state: paused !important;
+}
+
+/* lamps: a warm glow; JS makes each one flicker on its own timer */
+.light-off {
   opacity: 0;
-  animation: tone-flash 0.6s ease var(--delay, 0s) forwards;
 }
-[data-panel="keep"] .panel-tone {
+/* the shop lantern's glow swells and settles, clearly but slowly */
+.lantern-breathe {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lantern-breathe 4s ease-in-out infinite;
+}
+@keyframes lantern-breathe {
+  0%,
+  100% {
+    opacity: 0.6;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+/* moths circling the street lamps */
+.moth {
+  opacity: 0.85;
+}
+.moth-a {
+  animation: moth-a 2.3s linear infinite;
+}
+.moth-b {
+  animation: moth-b 3.1s linear infinite;
+}
+@keyframes moth-a {
+  0% {
+    transform: translate(-22px, -6px);
+  }
+  20% {
+    transform: translate(-4px, -24px);
+  }
+  35% {
+    transform: translate(14px, -10px);
+  }
+  50% {
+    transform: translate(24px, 8px);
+  }
+  62% {
+    transform: translate(6px, 20px);
+  }
+  80% {
+    transform: translate(-16px, 12px);
+  }
+  100% {
+    transform: translate(-22px, -6px);
+  }
+}
+@keyframes moth-b {
+  0% {
+    transform: translate(18px, 14px);
+  }
+  25% {
+    transform: translate(-10px, 22px);
+  }
+  40% {
+    transform: translate(-26px, 2px);
+  }
+  55% {
+    transform: translate(-12px, -20px);
+  }
+  75% {
+    transform: translate(12px, -16px);
+  }
+  100% {
+    transform: translate(18px, 14px);
+  }
+}
+
+/* fireflies drift and pulse */
+.firefly {
+  animation: firefly-drift 11s ease-in-out infinite alternate;
+}
+.firefly-light {
+  animation: firefly-blink 3s ease-in-out infinite;
+}
+@keyframes firefly-drift {
+  0% {
+    transform: translate(0, 0);
+  }
+  33% {
+    transform: translate(18px, -14px);
+  }
+  66% {
+    transform: translate(-10px, -26px);
+  }
+  100% {
+    transform: translate(14px, 6px);
+  }
+}
+@keyframes firefly-blink {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  40%,
+  60% {
+    opacity: 1;
+  }
+}
+
+/* crossing: lamps blink alternately while the train is leaving */
+.xing-lamp {
+  opacity: 0;
+}
+.street-life[data-crossing] .xing-a {
+  animation: xing-blink 0.9s steps(1, end) infinite;
+}
+.street-life[data-crossing] .xing-b {
+  animation: xing-blink 0.9s steps(1, end) -0.45s infinite;
+}
+@keyframes xing-blink {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+.train-body {
+  filter: brightness(calc(0.55 + var(--day) * 0.45));
+}
+
+/* crows: perched, or flapping while away */
+.crow-fly {
   display: none;
 }
-@keyframes ink-draw {
+.crow {
+  cursor: pointer;
+  outline: none;
+}
+.crow:focus-visible > rect:first-child {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.crow[data-flying] .crow-perched {
+  display: none;
+}
+.crow[data-flying] .crow-fly {
+  display: inline;
+}
+/* wing beats: their own animation, so the time-lapse speed-up never blurs them */
+.crow-fly-a {
+  animation: flap 0.34s steps(1, end) infinite;
+}
+.crow-fly-b {
+  animation: flap 0.34s steps(1, end) -0.17s infinite;
+}
+@keyframes flap {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+.crow-body {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+/*
+ * People (StreetLife.tsx). Each figure has a data-pose; only that pose's
+ * sprites show. Walking alternates two stride frames with a small step bob,
+ * so they step instead of sliding.
+ */
+.person .pp-sit,
+.person .pp-walk,
+.girl .gp,
+.girl .bike-can,
+.walker .wk {
+  display: none;
+}
+.person[data-pose="sit"] .pp-sit,
+.person[data-pose="walk"] .pp-walk,
+.girl[data-pose="ride"] .gp-ride,
+.girl[data-pose="stop"] .gp-stop,
+.girl[data-pose="off"] .gp-off,
+.girl[data-can] .bike-can,
+.walker[data-pose="walk"] .wk-walk,
+.walker[data-pose="walk-can"] .wk-walk-can,
+.walker[data-pose="stand"] .wk-stand,
+.walker[data-pose="stand-can"] .wk-stand-can,
+.walker[data-pose="reach"] .wk-reach,
+.walker[data-pose="reach-low"] .wk-reach-low,
+.walker[data-pose="bend"] .wk-bend,
+.walker[data-pose="sip"] .wk-sip,
+.walker[data-pose="wave-a"] .wk-wave-a,
+.walker[data-pose="wave-b"] .wk-wave-b {
+  display: inline;
+}
+/* pedalling: four crank positions in turn (legs and spokes together) */
+.gp-ride {
+  opacity: 0;
+  animation: pedal 0.5s steps(1, end) infinite;
+}
+.pedal-1 {
+  animation-delay: -0.375s;
+}
+.pedal-2 {
+  animation-delay: -0.25s;
+}
+.pedal-3 {
+  animation-delay: -0.125s;
+}
+@keyframes pedal {
+  0% {
+    opacity: 1;
+  }
+  25%,
+  100% {
+    opacity: 0;
+  }
+}
+.w-a {
+  animation: legs 0.5s steps(1, end) infinite;
+}
+.w-b {
+  animation: legs 0.5s steps(1, end) -0.25s infinite;
+}
+.w-bob {
+  animation: step-bob 0.5s steps(1, end) infinite;
+}
+@keyframes step-bob {
+  0%,
+  50% {
+    transform: translateY(0);
+  }
+  25%,
+  75% {
+    transform: translateY(-3px);
+  }
+}
+
+/*
+ * The bench sitters: JS shows one sitting frame at a time (nodding, sipping,
+ * waving…). Getting up for the train they stand still for a moment
+ * (.pp-stand, which the old man straightens up into) before walking off.
+ */
+.pp-stand {
+  display: none;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.person[data-pose="stand"] .pp-walk,
+.person[data-pose="stand"] .pp-stand {
+  display: inline;
+}
+.person[data-pose="stand"] .pp-gait {
+  display: none;
+}
+/* steam drifting off the old man's tea */
+.steam {
+  opacity: 0;
+  animation: steam 2.8s ease-out infinite;
+}
+@keyframes steam {
+  0% {
+    opacity: 0;
+    transform: translate(0, 4px);
+  }
+  30% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(3px, -14px);
+  }
+}
+/* the girl's bell, rung by a click */
+.bike-ring {
+  transform-box: fill-box;
+  transform-origin: 0% 100%;
+  animation: bike-ring 0.7s ease-out forwards;
+}
+@keyframes bike-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+/* people can be clicked, but only while they're there to see */
+.street-life .hit {
+  cursor: pointer;
+  outline: none;
+}
+.street-life .hit:focus-visible {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+html[data-theme="dark"] .street-life .day-only .hit,
+.street-life [data-out] .hit {
+  pointer-events: none;
+}
+
+/* every light pulses between flickers: brighter and bigger, then softer */
+.lamp-breathe {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lamp-breathe 4s ease-in-out infinite;
+}
+@keyframes lamp-breathe {
+  0%,
+  100% {
+    opacity: 0.6;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+/* lamps can be clicked */
+.lamp-hit {
+  cursor: pointer;
+  outline: none;
+}
+.lamp-hit:focus-visible {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+
+/* vending machine */
+.vend {
+  cursor: pointer;
+  outline: none;
+}
+.vend:focus-visible > rect:first-child {
+  stroke: var(--accent);
+  stroke-width: 4;
+}
+
+/* the cat: walks in, sits a while, walks on, then is gone for a bit */
+.cat {
+  cursor: pointer;
+  filter: brightness(calc(0.85 + var(--day) * 0.15));
+  outline: none;
+}
+.cat:focus-visible > rect:first-child {
+  stroke: var(--accent);
+  stroke-width: 4;
+}
+.cat-path {
+  transform: translateX(-90px);
+  animation: cat-path 90s linear 2s infinite;
+}
+@keyframes cat-path {
+  0% {
+    transform: translateX(-90px);
+  }
+  10% {
+    transform: translateX(700px);
+  }
+  30% {
+    transform: translateX(700px);
+  }
+  35% {
+    transform: translateX(1150px);
+  }
+  55% {
+    transform: translateX(1150px);
+  }
+  72%,
+  100% {
+    transform: translateX(2080px);
+  }
+}
+.cat-walk {
+  animation: cat-walk 90s steps(1, end) 2s infinite;
+}
+.cat-stop {
+  opacity: 0;
+}
+.cat-stop-1 {
+  animation: cat-stop-1 90s steps(1, end) 2s infinite;
+}
+.cat-stop-2 {
+  animation: cat-stop-2 90s steps(1, end) 2s infinite;
+}
+@keyframes cat-walk {
+  0% {
+    opacity: 1;
+  }
+  10% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  35% {
+    opacity: 0;
+  }
+  55% {
+    opacity: 1;
+  }
+}
+@keyframes cat-stop-1 {
+  0% {
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 0;
+  }
+}
+@keyframes cat-stop-2 {
+  0% {
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  55% {
+    opacity: 0;
+  }
+}
+/* which stop is the nap: swaps every visit */
+.street-life[data-cat-order="nap-first"] .cat-stop-1 .cat-pose-sit,
+.street-life[data-cat-order="nap-first"] .cat-stop-2 .cat-pose-sleep,
+.street-life[data-cat-order="sit-first"] .cat-stop-1 .cat-pose-sleep,
+.street-life[data-cat-order="sit-first"] .cat-stop-2 .cat-pose-sit {
+  display: none;
+}
+.cat-breathe {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: cat-breathe 3.6s ease-in-out infinite;
+}
+@keyframes cat-breathe {
+  50% {
+    transform: scaleY(1.06);
+  }
+}
+.zed {
+  opacity: 0;
+  animation: zed-float 3.6s linear infinite;
+}
+@keyframes zed-float {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  15% {
+    opacity: 0.9;
+  }
+  75% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(18px, -36px);
+  }
+}
+.cat-legs-a {
+  animation: legs 0.5s steps(1, end) infinite;
+}
+.cat-legs-b {
+  animation: legs 0.5s steps(1, end) -0.25s infinite;
+}
+@keyframes legs {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+/* a lazy tail flick while sitting */
+.cat-tail-a {
+  animation: tail-a 2.6s steps(1, end) infinite;
+}
+.cat-tail-b {
+  animation: tail-b 2.6s steps(1, end) infinite;
+}
+@keyframes tail-a {
+  0%,
+  30%,
+  100% {
+    opacity: 1;
+  }
+  15% {
+    opacity: 0;
+  }
+}
+@keyframes tail-b {
+  0%,
+  30%,
+  100% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+}
+.cat-happy {
+  opacity: 0;
+}
+/* petted: the cat stops, sits with happy eyes, and a heart floats up */
+.street-life[data-pet] .cat-path,
+.street-life[data-pet] .cat-walk,
+.street-life[data-pet] .cat-stop {
+  animation-play-state: paused;
+}
+.street-life[data-pet] .cat-walk,
+.street-life[data-pet] .cat-stop {
+  opacity: 0 !important;
+}
+.street-life[data-pet] .cat-happy {
+  opacity: 1;
+}
+.cat-heart {
+  animation: heart-pop 1.6s ease-out forwards;
+}
+@keyframes heart-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  20%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-26px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .street-life,
+  .street-sound {
+    display: none;
+  }
+}
+
+/* Day/night button (ThemeToggle.tsx): icons morph, progress traces the border, a note on extra clicks */
+.theme-icon {
+  position: absolute;
+  display: grid;
+  transition:
+    transform 3s cubic-bezier(0.45, 0, 0.25, 1),
+    opacity 3s cubic-bezier(0.45, 0, 0.25, 1);
+}
+.theme-trace {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  transform: rotate(-90deg);
+  pointer-events: none;
+  overflow: visible;
+}
+.theme-trace circle {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.theme-trace.tracing circle {
+  opacity: 0.7;
+  animation: theme-trace 3s cubic-bezier(0.45, 0, 0.25, 1) forwards;
+}
+@keyframes theme-trace {
   to {
     stroke-dashoffset: 0;
   }
 }
-@keyframes tone-flash {
-  35% {
-    opacity: 0.16;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-/* While the banner game is open, the avatar steps aside so the road is clear */
-.avatar-slot {
-  transition:
-    opacity 0.3s ease,
-    transform 0.3s ease;
-}
-:root[data-playing] .avatar-slot {
+.theme-hint {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--muted);
   opacity: 0;
-  transform: translateY(0.75rem);
+  transform: translateY(-2px);
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
   pointer-events: none;
 }
-
-/* The compact-view switch only applies to the home page */
-.view-toggle {
-  display: none;
-}
-:root[data-home] .view-toggle {
-  display: contents;
-}
-
-/* Compact view: a one-glance résumé */
-:root[data-view="compact"] .full-only,
-:root:not([data-view="compact"]) .compact-only {
-  display: none;
+.theme-hint.show {
+  opacity: 1;
+  transform: none;
 }
 
 /* Theme switch: the new theme grows out of the toggle button in a circle */
