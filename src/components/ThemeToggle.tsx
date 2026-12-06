@@ -1,8 +1,9 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Moon, Sun } from "./icons";
+import { TIMELAPSE_MS } from "./street/stars";
 
 type Theme = "dark" | "light";
 
@@ -28,14 +29,44 @@ export function setTheme(theme: Theme) {
  * Day / night switch. The new theme spreads out from the button in a circle
  * (View Transitions API), while the banner plays its time-lapse underneath.
  * Browsers without view transitions, and reduced motion, just switch.
+ *
+ * While the time-lapse plays (about 3 s):
+ *  - the sun and moon icons turn into each other, in step with the sky
+ *  - a thin line traces once round the button's own border, then fades
+ *  - further clicks are ignored (so the sky, stars and crows never end up
+ *    half-way); an extra click shows a small note under the button instead
  */
 export default function ThemeToggle() {
   const theme = useSyncExternalStore(subscribe, read, () => "dark" as Theme);
   const next = theme === "dark" ? "light" : "dark";
+  const lock = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [hint, setHint] = useState("");
+  const hintTimer = useRef(0);
+  const target = useRef<Theme>(theme); // the theme being switched to
 
   const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (lock.current) {
+      setHint(target.current === "light" ? "Sun rising…" : "Night falling…");
+      clearTimeout(hintTimer.current);
+      hintTimer.current = window.setTimeout(() => setHint(""), 1400);
+      return;
+    }
+    target.current = next;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // unlocked once the time-lapse has played and the page transition has finished
+    const release = (transition?: Promise<unknown>) => {
+      lock.current = true;
+      setBusy(true);
+      const timer = new Promise((r) => window.setTimeout(r, TIMELAPSE_MS + 150));
+      Promise.all([timer, transition?.catch(() => {})]).then(() => {
+        lock.current = false;
+        setBusy(false);
+        setHint("");
+      });
+    };
     if (!document.startViewTransition || reduced) {
+      if (!reduced) release();
       setTheme(next);
       return;
     }
@@ -48,17 +79,42 @@ export default function ThemeToggle() {
     root.setProperty("--vt-x", `${x}px`);
     root.setProperty("--vt-y", `${y}px`);
     root.setProperty("--vt-r", `${radius}px`);
-    document.startViewTransition(() => flushSync(() => setTheme(next)));
+    const transition = document.startViewTransition(() => flushSync(() => setTheme(next)));
+    transition.ready.catch(() => {}); // a skipped transition isn't an error
+    release(transition.finished);
+  };
+
+  const icon = (which: Theme) => {
+    const on = theme === which;
+    // the one leaving turns away and shrinks; the one arriving turns in from the other side
+    const away = which === "dark" ? "rotate(120deg) scale(0.5)" : "rotate(-120deg) scale(0.5)";
+    const Icon = which === "dark" ? Moon : Sun;
+    return (
+      <span className="theme-icon" style={{ opacity: on ? 1 : 0, transform: on ? "none" : away }} aria-hidden="true">
+        <Icon className="size-[1.05rem]" />
+      </span>
+    );
   };
 
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      aria-label={`Switch to ${next === "light" ? "day" : "night"} mode`}
-      className="grid size-9 place-items-center rounded-full border border-line text-muted transition-colors hover:border-line-strong hover:text-ink"
-    >
-      {theme === "dark" ? <Moon className="size-[1.05rem]" /> : <Sun className="size-[1.05rem]" />}
-    </button>
+    <span className="relative inline-grid">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label={`Switch to ${next === "light" ? "day" : "night"} mode`}
+        aria-disabled={busy || undefined}
+        className="relative grid size-9 place-items-center rounded-full border border-line text-muted transition-colors hover:border-line-strong hover:text-ink"
+      >
+        {/* progress traced along the button's own border */}
+        <svg viewBox="0 0 36 36" className={`theme-trace ${busy ? "tracing" : ""}`} aria-hidden="true">
+          <circle cx="18" cy="18" r="17.5" pathLength={100} />
+        </svg>
+        {icon("dark")}
+        {icon("light")}
+      </button>
+      <span role="status" className={`theme-hint ${hint ? "show" : ""}`}>
+        {hint}
+      </span>
+    </span>
   );
 }
