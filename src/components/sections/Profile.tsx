@@ -10,19 +10,18 @@ const button =
 export default function Profile() {
   return (
     <section id="top" aria-label="Profile" className="column pt-5">
-      {/* The street plays a time-lapse on theme change, and hosts the "last train" game */}
-      <div className="full-only">
+      {/* The street plays a time-lapse on theme change; a train, lamps and a cat live in it */}
+      <div>
         <Banner />
       </div>
 
       <div className="px-1 sm:px-4">
         {/* Avatar overlaps the banner's bottom edge; scratch it to reveal the real photo */}
-        {/* Steps aside while the banner game is open, so it doesn't cover the road */}
-        <div className="full-only avatar-slot">
-          <ScratchAvatar photo="/images/profile.webp" avatar="/images/avatar.webp" name={site.name} />
+        <div>
+          <ScratchAvatar photo="/images/profile.webp" avatar="/images/avatar-v3.webp" name={site.name} />
         </div>
 
-        <div data-panel className="-mx-3 mt-1 rounded-xl px-3 py-3">
+        <div data-sheet="name" className="-mx-3 mt-1 rounded-xl px-3 py-3">
           <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em] sm:text-[2rem]">{site.name}</h1>
           <p className="mt-1 text-ink/90">{site.role}</p>
           <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted">

@@ -6,10 +6,10 @@ export default function Experience() {
   return (
     <section aria-labelledby="experience" className="column mt-14">
       <SectionTitle id="experience">Experience</SectionTitle>
-      <div data-panel className="-mx-3 mt-4 rounded-xl px-3 py-2">
+      <div data-sheet="experience" className="-mx-3 mt-4 rounded-xl px-3 py-2">
         <ol className="border-l border-line">
           {experience.map((e, i) => (
-            <li key={e.title} className="relative pb-9 pl-6 last:pb-0 [[data-view=compact]_&]:pb-5">
+            <li key={e.title} className="relative pb-9 pl-6 last:pb-0">
               <span
                 aria-hidden="true"
                 className={`absolute -left-[5px] top-1.5 size-[9px] border border-bg ${i === 0 ? "bg-accent" : "bg-line-strong"}`}
@@ -31,7 +31,7 @@ export default function Experience() {
                   e.org
                 )}
               </p>
-              <ul className="full-only mt-3 space-y-1.5 text-[0.9375rem] leading-relaxed text-ink/80">
+              <ul className="mt-3 space-y-1.5 text-[0.9375rem] leading-relaxed text-ink/80">
                 {e.points.map((p) => (
                   <li key={p} className="relative pl-4 before:absolute before:left-0 before:top-[0.7em] before:size-1 before:bg-muted">
                     {p}

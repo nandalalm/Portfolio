@@ -10,7 +10,7 @@ export default function Contact() {
   return (
     <section aria-labelledby="contact" className="column mt-16">
       <SectionTitle id="contact">Contact</SectionTitle>
-      <div data-panel className="mt-5 rounded-2xl border border-line bg-surface p-6 sm:p-8">
+      <div data-sheet="say hi" className="mt-5 rounded-2xl border border-line bg-surface p-6 sm:p-8">
         <p className="text-2xl font-bold tracking-[-0.02em] sm:text-[1.75rem]">Let&rsquo;s build something.</p>
         <p className="mt-2 text-muted">Have a project or a role in mind? Email me and I&rsquo;ll get back to you.</p>
         <CopyEmail

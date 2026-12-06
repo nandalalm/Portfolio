@@ -11,9 +11,9 @@ export default function Projects() {
   return (
     <section aria-labelledby="projects" className="column mt-16">
       <SectionTitle id="projects">Projects</SectionTitle>
-      <ul className="full-only mt-6 grid gap-4 sm:grid-cols-2">
+      <ul className="mt-6 grid gap-4 sm:grid-cols-2">
         {projects.map((p) => (
-          <li key={p.id} data-panel className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface">
+          <li key={p.id} data-sheet="work" className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface">
             {/* The screenshot opens the case study too (one tab stop: the name is the real link) */}
             <Link
               href={`/work/${p.id}`}
@@ -72,32 +72,6 @@ export default function Projects() {
                 )}
               </div>
             </div>
-          </li>
-        ))}
-      </ul>
-
-      {/* Compact view: one line per project */}
-      <ul className="compact-only mt-5 divide-y divide-line border-y border-line">
-        {projects.map((p) => (
-          <li key={p.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3">
-            <Link href={`/work/${p.id}`} className="font-semibold transition-colors hover:text-accent">
-              {p.name}
-            </Link>
-            <span className="text-sm text-muted">{p.tagline}</span>
-            <span className="ml-auto flex gap-3">
-              {p.live && (
-                <a href={p.live} target="_blank" rel="noreferrer" className={link}>
-                  Live <ArrowUpRight className="size-3.5" />
-                  <span className="sr-only">: {p.name}</span>
-                </a>
-              )}
-              {p.repo && (
-                <a href={p.repo} target="_blank" rel="noreferrer" className={link}>
-                  Code
-                  <span className="sr-only">: {p.name} on GitHub</span>
-                </a>
-              )}
-            </span>
           </li>
         ))}
       </ul>

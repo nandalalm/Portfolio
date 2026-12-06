@@ -5,8 +5,6 @@ import Projects from "@/components/sections/Projects";
 import Stack from "@/components/sections/Stack";
 import GitHubActivity from "@/components/sections/GitHubActivity";
 import Contact from "@/components/sections/Contact";
-import BuildIn from "@/components/BuildIn";
-import HomeFlag from "@/components/HomeFlag";
 import { site } from "@/lib/content";
 
 export default function Home() {
@@ -27,8 +25,6 @@ export default function Home() {
           © 2026 {site.name}. Built with Next.js.
         </p>
       </footer>
-      <BuildIn />
-      <HomeFlag />
     </>
   );
 }

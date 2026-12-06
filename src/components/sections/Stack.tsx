@@ -6,12 +6,11 @@ export default function Stack() {
   return (
     <section aria-labelledby="stack" className="column mt-16">
       <SectionTitle id="stack">Stack</SectionTitle>
-      <div data-panel className="-mx-3 mt-4 space-y-5 rounded-xl px-3 py-2">
+      <div data-sheet="stack" className="-mx-3 mt-4 space-y-5 rounded-xl px-3 py-2">
         {stack.map((g) => (
           <div key={g.group}>
             <h3 className="text-xs font-medium uppercase tracking-wider text-muted">{g.group}</h3>
-            <p className="compact-only mt-1 text-sm text-ink/85">{g.items.map((it) => it.name).join(" · ")}</p>
-            <ul className="full-only mt-2.5 flex flex-wrap gap-2">
+            <ul className="mt-2.5 flex flex-wrap gap-2">
               {g.items.map((it) => (
                 <li
                   key={it.name}

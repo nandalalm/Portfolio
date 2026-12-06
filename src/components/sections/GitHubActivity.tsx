@@ -37,9 +37,9 @@ export default async function GitHubActivity() {
   }
 
   return (
-    <section aria-labelledby="github" className="full-only column mt-16">
+    <section aria-labelledby="github" className="column mt-16">
       <SectionTitle id="github">GitHub activity</SectionTitle>
-      <div data-panel className="mt-5 rounded-2xl border border-line bg-surface p-4 sm:p-5">
+      <div data-sheet="activity" className="mt-5 rounded-2xl border border-line bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p className="text-sm">
             <span className="font-semibold">{data.total.toLocaleString("en-IN")}</span>{" "}
