@@ -4,15 +4,15 @@
  *
  *   node scripts/key-sky.mjs
  *
- * Reads assets-src/street-{day,night}-green.webp and writes
- * public/images/street-{day,night}.webp with a transparent sky.
+ * Reads assets-src/street-night-green.webp and writes the night street
+ * with a transparent sky.
+ *
+ * Only the night picture is keyed: by day the banner shows the original day
+ * picture whole (public/images/banner-day.webp), sky and clouds included.
  */
 import sharp from "sharp";
 
-const jobs = [
-  ["assets-src/street-day-green.webp", "public/images/street-day.webp"],
-  ["assets-src/street-night-green.webp", "public/images/street-night.webp"],
-];
+const jobs = [["assets-src/street-night-green.webp", "public/images/street-night.webp"]];
 
 for (const [src, out] of jobs) {
   const { data, info } = await sharp(src).ensureAlpha().raw().toBuffer({ resolveWithObject: true });

@@ -1,5 +1,7 @@
 import Image from "next/image";
-import BannerGame from "./BannerGame";
+import StarTrails from "./street/StarTrails";
+import StreetLife from "./street/StreetLife";
+import { STARS } from "./street/stars";
 
 /**
  * The street banner, built from layers so day and night can play as a short
@@ -11,6 +13,10 @@ import BannerGame from "./BannerGame";
  * behind the mountains. Everything is driven by one CSS number, --day
  * (0 = night, 1 = day), which transitions when <html data-theme> changes.
  * See the .banner rules in globals.css.
+ *
+ * By day the original day picture is split in two (scripts/split-day.mjs):
+ * its sky and clouds go behind the sun, its mountains and street in front,
+ * so the sun rises from behind the mountains to where the painted one was.
  *
  * The street images go through Next's image optimiser, so phones get a
  * ~640px version instead of the 1983px original. The day street (only needed
@@ -46,35 +52,34 @@ function PixelDisc({
   );
 }
 
-/** Fixed star positions (a seeded scatter, so server and client agree) */
-const stars = (() => {
-  let s = 7;
-  const rand = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
-  return Array.from({ length: 46 }, () => ({
-    x: rand() * 100,
-    y: rand() * 40,
-    big: rand() > 0.82,
-    twinkle: rand() > 0.6,
-    delay: rand() * 4,
-  }));
-})();
-
 const MOON_CRATERS = new Set(["3-3", "4-3", "3-4", "7-5", "8-5", "7-6", "5-8", "4-9", "5-9", "9-8"]);
 
 export default function Banner() {
   return (
-    <div className="banner relative aspect-[1983/793] overflow-hidden rounded-2xl border border-line" data-panel="keep">
+    <div className="banner relative aspect-[1983/793] overflow-hidden rounded-2xl border border-line" data-sheet="the street" data-sheet-kind="image">
       <div className="banner-sky absolute inset-0" />
 
       <div className="banner-stars absolute inset-0" aria-hidden="true">
-        {stars.map((st, i) => (
+        {STARS.map((st, i) => (
           <span
             key={i}
-            className={`absolute bg-[#f4ecd2] ${st.big ? "size-[3px]" : "size-[2px]"} ${st.twinkle ? "twinkle" : ""}`}
-            style={{ left: `${st.x}%`, top: `${st.y}%`, animationDelay: `${st.delay}s` }}
+            className={`twinkle absolute bg-[#f4ecd2] ${st.big ? "size-[3px]" : "size-[2px]"}`}
+            style={{ left: `${st.x}%`, top: `${st.y}%`, animationDelay: `-${st.delay}s`, ["--tw" as string]: `${st.speed}s` }}
           />
         ))}
       </div>
+      <StarTrails />
+
+      {/* by day: the sky and clouds of the day picture (its painted sun removed), behind the sun */}
+      <Image
+        src="/images/day-sky-v2.webp"
+        alt=""
+        fill
+        loading="eager"
+        fetchPriority="low"
+        sizes="(min-width: 48rem) 45.5rem, 100vw"
+        className="banner-sky-day object-cover"
+      />
 
       <div className="banner-moon absolute" aria-hidden="true">
         <div className="banner-glow banner-glow-moon" />
@@ -101,7 +106,7 @@ export default function Banner() {
         className="banner-street-night object-cover"
       />
       <Image
-        src="/images/street-day.webp"
+        src="/images/day-street-v2.webp"
         alt=""
         fill
         loading="eager"
@@ -110,7 +115,7 @@ export default function Banner() {
         className="banner-street-day object-cover"
       />
 
-      <BannerGame />
+      <StreetLife />
     </div>
   );
 }
