@@ -108,7 +108,7 @@ export default function ScratchAvatar({ photo, avatar, name }: { photo: string; 
         ref={box}
         role="button"
         tabIndex={0}
-        data-panel="keep"
+        data-sheet="me" data-sheet-kind="image"
         aria-label={state === "revealed" ? "Show the pixel-art avatar again" : "Reveal the real photo"}
         onKeyDown={(e) => {
           if (e.key !== "Enter" && e.key !== " ") return;
