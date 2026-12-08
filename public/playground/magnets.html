@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Playground · Magnets</title>
+<meta name="description" content="Iron filings on paper line up along the invisible field of a steel bar magnet. Drag it, turn it, flip it and tap the paper to watch the pattern settle." />
+<!-- A steel bar magnet with a red north end, on paper -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23eeeae1'/%3E%3Cg stroke='%233a3a3c' stroke-width='1.3' stroke-linecap='round' fill='none'%3E%3Cpath d='M6 11q10-7 20 0M6 21q10 7 20 0M4 16h2M26 16h2'/%3E%3C/g%3E%3Crect x='6' y='13' width='20' height='6' rx='1' fill='%23b9bec4'/%3E%3Crect x='16' y='13' width='10' height='6' rx='1' fill='%23c9352f'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<!-- Fonts load without blocking the first paint -->
+<link id="fonts" rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" /></noscript>
+<style>
+  :root { --paper: #eeeae1; --ink: #1d1e21; --dim: #6f6a61; --accent: #c9352f; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); overflow: hidden; }
+  /* Paper: a fine fibre noise over a warm off-white, a little darker at the edges */
+  body { font-family: "Space Grotesk", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+         background:
+           radial-gradient(120% 90% at 50% 45%, rgba(255,255,255,.55) 0%, rgba(255,255,255,0) 55%, rgba(90,70,40,.10) 100%),
+           url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .3 0 0 0 0 .22 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E"),
+           var(--paper); }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #fx { cursor: crosshair; }
+  #fx.over { cursor: grab; }
+  #fx.dragging { cursor: grabbing; }
+  h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .ui { position: fixed; left: 0; right: 0; padding: 20px 26px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+        font: 500 12px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .04em; color: var(--dim); pointer-events: none; z-index: 2; }
+  .ui.top { top: 0; } .ui.bottom { bottom: 0; justify-content: center; }
+  .ui b { color: var(--ink); font-weight: 500; }
+  .ui button { pointer-events: auto; font: inherit; color: #4a463f; background: rgba(250,248,243,.82); backdrop-filter: blur(6px);
+               border: 1px solid rgba(40,30,20,.16); border-radius: 999px; padding: 8px 14px; cursor: pointer; transition: .2s; white-space: nowrap; }
+  .ui button:hover { color: var(--ink); border-color: rgba(40,30,20,.4); }
+  .ui button[aria-pressed="true"] { color: #faf8f3; background: var(--ink); border-color: var(--ink); }
+  .ui button .val { color: var(--ink); font-weight: 700; }
+  .ui .group { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  /* The hints take turns catching your eye: one darkens, then fades back */
+  .hint { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 2; pointer-events: none; text-align: center; margin: 0;
+          padding: 8px 14px; border-radius: 999px; background: rgba(250,248,243,.78); backdrop-filter: blur(6px);
+          font: 500 12px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .04em; color: var(--dim); white-space: nowrap; }
+  .hint .tip { transition: color .7s ease; }
+  .hint .tip.on { color: var(--ink); }
+  @media (max-width: 900px) {
+    .hint { top: 58px; white-space: normal; width: calc(100% - 28px); font-size: 11px; line-height: 1.7; border-radius: 14px; }
+  }
+  @media (max-width: 700px) {
+    .ui { padding: 14px; }
+    .ui .group { gap: 6px; }
+    .ui button { padding: 7px 10px; }
+  }
+  .fallback { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 24px; color: var(--dim);
+              font: 14px/1.6 "JetBrains Mono", monospace; }
+</style>
+</head>
+<body>
+<main>
+<h1>Magnets</h1>
+<canvas id="gl" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div class="ui top">
+  <span><b>03</b> &nbsp;/ magnets</span>
+  <div class="group"><button id="sound" aria-pressed="true">sound</button></div>
+</div>
+<p class="hint" id="hint"><span class="tip">drag the magnet</span> · <span class="tip">grab an end to turn it</span> · <span class="tip">tap it to flip</span> · <span class="tip">tap the paper to shake it</span></p>
+<div class="ui bottom">
+  <div class="group">
+    <button id="tap">tap the paper</button>
+    <button id="mode"></button>
+    <button id="reset">sprinkle again</button>
+  </div>
+</div>
+<div class="fallback" id="fb">This one needs WebGL2. Try another browser?</div>
+</main>
+
+<script>
+(async () => {
+const glc = document.getElementById("gl");
+const fx = document.getElementById("fx");
+const fb = document.getElementById("fb");
+// Size both canvases before their contexts exist: resizing a live canvas makes the
+// browser wait on the graphics process, which stalls the first moments of the page.
+const sizeCanvases = () => {
+  const d = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d);
+  for (const c of [glc, fx]) { if (c.width !== w) c.width = w; if (c.height !== h) c.height = h; }
+};
+sizeCanvases();
+const gl = glc.getContext("webgl2", { antialias: false, alpha: true, premultipliedAlpha: true });
+if (!gl) { fb.style.display = "grid"; return; }
+const ctx = fx.getContext("2d");
+const coarse = matchMedia("(pointer: coarse)").matches;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const TAU = Math.PI * 2;
+const BAND = TAU / 34;     // spacing between the field lines the filings gather on
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+};
+
+// Light up one hint at a time
+{
+  const tips = [...document.querySelectorAll("#hint .tip")];
+  let i = 0;
+  const step = () => {
+    tips.forEach((t) => t.classList.remove("on"));
+    setTimeout(() => { tips[i].classList.add("on"); i = (i + 1) % tips.length; }, 900);
+  };
+  if (!reduced) { setTimeout(step, 1200); setInterval(step, 3200); }
+}
+
+/* ------------------------------------------------------------------ */
+/* Filings: instanced slivers of dark iron with ragged edges, a glint   */
+/* when they catch the light, and a faint shadow on the paper. In       */
+/* compass view a sparse subset becomes little steel needles whose red  */
+/* half points north.                                                   */
+/* ------------------------------------------------------------------ */
+const VS = `#version 300 es
+layout(location=0) in vec2 corner;
+layout(location=1) in vec4 inst;   // length, width, seed, tone
+layout(location=2) in vec4 dyn;    // x, y, angle, visible
+// screen size and the two switches arrive as one constant attribute, not uniforms:
+// looking up uniforms would make the page wait for the shader to finish compiling
+layout(location=3) in vec4 u;      // width, height, compass, shadow
+out vec2 c; out float seed, tone, vis, glint;
+flat out float compass, shadow;
+void main(){
+  vec2 res = u.xy; compass = u.z; shadow = u.w;
+  float len = mix(inst.x, 12., compass), wid = mix(inst.y, 3.2, compass);
+  // the quad is a pixel bigger all round so the edges can be smoothed
+  vec2 size = vec2(len, wid) + 2. + shadow * .8;
+  vec2 dir = vec2(cos(dyn.z), sin(dyn.z)), nrm = vec2(-dir.y, dir.x);
+  vec2 p = dyn.xy + dir * corner.x * size.x + nrm * corner.y * size.y + shadow * vec2(.7, 1.1);
+  c = corner * size / vec2(len, wid);
+  seed = inst.z; tone = inst.w; vis = dyn.w;
+  glint = pow(max(0., cos(dyn.z * 2. + 1.3 + seed * 1.5)), 12.);
+  vec2 clip = p / res * 2. - 1.;
+  gl_Position = vec4(clip.x, -clip.y, 0., 1.);
+}`;
+const FS = `#version 300 es
+precision highp float;
+in vec2 c; in float seed, tone, vis, glint; out vec4 o;
+flat in float compass, shadow;
+void main(){
+  float x = c.x * 2.;
+  float hw;
+  if (compass > .5) hw = 1. - abs(x);
+  else hw = sqrt(max(0., 1. - x * x)) * (.72 + .28 * sin(x * 6.3 + seed * 40.)) * (.8 + .2 * sin(x * 13. + seed * 17.));
+  float d = abs(c.y) * 2.;
+  float aa = fwidth(d) * 1.1 + .02;
+  float a = (1. - smoothstep(hw - aa, hw + aa, d)) * vis;
+  if (shadow > .5) { float s = a * .2; o = vec4(vec3(.12, .09, .05) * s, s); return; }
+  vec3 iron = mix(vec3(.13, .13, .14), vec3(.3, .29, .28), tone);
+  iron += vec3(.22) * smoothstep(.1, -.6, c.y) * (.4 + .6 * tone);   // lit upper flank
+  iron += vec3(.55) * glint * (.5 + .5 * seed);
+  if (compass > .5) {
+    vec3 steel = mix(vec3(.32, .34, .37), vec3(.62, .64, .67), smoothstep(.4, -.4, c.y));
+    vec3 red = mix(vec3(.55, .12, .1), vec3(.85, .24, .2), smoothstep(.4, -.4, c.y));
+    iron = x > 0. ? red : steel;
+  }
+  o = vec4(iron * a, a);
+}`;
+
+function shader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+gl.useProgram(prog);
+// Nothing here asks the driver anything (each question would make the page wait for
+// the compile to finish). Whether it linked is checked later, once the page is idle;
+// if it failed, say so plainly rather than leave a blank sheet.
+setTimeout(() => {
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    fb.style.display = "grid";
+    console.error(gl.getProgramInfoLog(prog));
+  }
+}, 4000);
+
+const vao = gl.createVertexArray();
+gl.bindVertexArray(vao);
+const quad = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-.5, -.5, .5, -.5, .5, .5, -.5, -.5, .5, .5, -.5, .5]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+const instBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+gl.enableVertexAttribArray(1);
+gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
+gl.vertexAttribDivisor(1, 1);
+const dynBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf);
+gl.enableVertexAttribArray(2);
+gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 0, 0);
+gl.vertexAttribDivisor(2, 1);
+gl.enable(gl.BLEND);
+gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+gl.clearColor(0, 0, 0, 0);
+
+/* ------------------------------------------------------------------ */
+/* State                                                                */
+/* ------------------------------------------------------------------ */
+let W = 0, H = 0, U = 1, dpr = 1, coveredH = 0;
+let N = 0, fx_, fy_, ang, av, vx, vy, seed, dyn;
+let active = true, needDraw = true, overlayDirty = true;
+let tapG = 0;            // a tap on the whole sheet, fading from 1 to 0
+const taps = [];         // local taps: { x, y, r2, v }
+let dragTap = null;      // the gentle shake under a magnet being dragged
+let mag = null;          // the magnet
+const mode = { v: store.get("mag:mode") === "compass" ? "compass" : "filings" };
+
+/** Scatter filings like a sprinkle from a shaker: random, a little clumpy */
+function sprinkle() {
+  coveredH = H + 140;
+  const cap = coarse ? 9000 : 17000;
+  N = Math.min(cap, Math.round((W * coveredH) / (coarse ? 58 : 50)));
+  fx_ = new Float32Array(N); fy_ = new Float32Array(N); ang = new Float32Array(N); av = new Float32Array(N);
+  vx = new Float32Array(N); vy = new Float32Array(N); seed = new Float32Array(N);
+  dyn = new Float32Array(N * 4);
+  const inst = new Float32Array(N * 4);
+  // a few dozen loose clumps give the sprinkle an uneven, hand-made density
+  const clumps = Array.from({ length: 40 }, () => [Math.random() * W, Math.random() * coveredH, 60 + Math.random() * 120]);
+  for (let i = 0; i < N; i++) {
+    if (Math.random() < 0.12) {
+      const c = clumps[(Math.random() * clumps.length) | 0];
+      const a = Math.random() * TAU, r = c[2] * Math.sqrt(-Math.log(Math.random() + 1e-6)) * 0.6;
+      fx_[i] = c[0] + Math.cos(a) * r; fy_[i] = c[1] + Math.sin(a) * r;
+    } else {
+      fx_[i] = Math.random() * W; fy_[i] = Math.random() * coveredH;
+    }
+    ang[i] = Math.random() * TAU;
+    seed[i] = Math.random();
+    // mostly short bits and dust, now and then a longer needle
+    const len = 1.6 + 10 * Math.pow(Math.random(), 2.3);
+    inst.set([len, Math.min(len, 0.85 + Math.random() * 0.9), seed[i], Math.random()], i * 4);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, inst, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, dyn.byteLength, gl.DYNAMIC_DRAW);
+  active = true;
+}
+
+/* ------------------------------------------------------------------ */
+/* The magnet: a steel bar, north end painted red. In the field model   */
+/* it is two point poles near its ends, north +1 and south -1, so field */
+/* lines leave the north end.                                           */
+/* ------------------------------------------------------------------ */
+const magSize = () => { const len = Math.max(150, Math.min(280, U * 0.34)); return { len, w: Math.round(len * 0.19) }; };
+function placeMagnet() {
+  const { len, w } = magSize();
+  const brush = Array.from({ length: 70 }, () => [Math.random(), Math.random() < 0.5 ? 1 : 0, 0.3 + Math.random() * 0.7]);
+  mag = { x: W / 2, y: H * 0.52, a: W >= H ? 0 : -Math.PI / 2, len, w, flip: null, lift: 0, brush };
+}
+
+/* ------------------------------------------------------------------ */
+/* Physics, per filing, each frame while anything moves:                */
+/*  - it turns toward the field line it sits on, fast where the field   */
+/*    is strong, held back by friction with the paper where it's weak;  */
+/*  - a tap jolts it, briefly beating that friction;                    */
+/*  - while jolted it also creeps toward the poles, so the filings      */
+/*    pile up at the ends the way real ones do.                         */
+/* ------------------------------------------------------------------ */
+function kick(x, y, r, v) {
+  const r2 = r * r;
+  for (let i = 0; i < N; i++) {
+    let f = v;
+    if (r > 0) {
+      const dx = fx_[i] - x, dy = fy_[i] - y, d2 = dx * dx + dy * dy;
+      if (d2 > r2) continue;
+      f *= 1 - d2 / r2;
+    }
+    av[i] += (Math.random() - 0.5) * 18 * f;
+    vx[i] += (Math.random() - 0.5) * 40 * f;
+    vy[i] += (Math.random() - 0.5) * 40 * f;
+  }
+  active = true;
+}
+function tapAll() { tapG = 1; kick(0, 0, 0, 1); paperSound(1); }
+function tapAt(x, y) { const r = U * 0.3; taps.push({ x, y, r2: r * r, v: 1 }); kick(x, y, r, 0.9); paperSound(0.7); }
+
+function step(dt) {
+  const compass = mode.v === "compass";
+  const half = compass ? TAU : Math.PI;
+  const m = mag;
+  const k = m.len * 0.42, ca = Math.cos(m.a), sa = Math.sin(m.a);
+  const nx = m.x + ca * k, ny = m.y + sa * k, sx = m.x - ca * k, sy = m.y - sa * k;
+  const eps2 = (m.w * 0.5) ** 2;
+  const hl = m.len / 2 + 1.5, hw = m.w / 2 + 1.5;
+  const local = dragTap ? [...taps, dragTap] : taps;
+  const nl = local.length;
+  const damp = Math.exp(-10 * dt);
+  const pull = U * U * U * 0.9;
+  let motion = 0;
+  for (let i = 0; i < N; i++) {
+    let x = fx_[i], y = fy_[i];
+    // field of the two poles (a flat, 2D field: its lines are where psi,
+    // the difference of the angles seen from each pole, stays constant)
+    const dnx = x - nx, dny = y - ny, dsx = x - sx, dsy = y - sy;
+    const rn2 = dnx * dnx + dny * dny + eps2, rs2 = dsx * dsx + dsy * dsy + eps2;
+    let bx = dnx / rn2 - dsx / rs2, by = dny / rn2 - dsy / rs2;
+    const b2 = bx * bx + by * by;
+    const s = 1 - Math.exp(-Math.sqrt(b2) * U / 4);
+    // agitation at this spot
+    let tp = tapG;
+    for (let j = 0; j < nl; j++) {
+      const t = local[j], ex = x - t.x, ey = y - t.y, d2 = ex * ex + ey * ey;
+      if (d2 < t.r2) { const v = t.v * (1 - d2 / t.r2); if (v > tp) tp = v; }
+    }
+    // turn toward the field
+    let d = Math.atan2(by, bx) - ang[i];
+    d -= half * Math.round(d / half);
+    const kk = (6 + 160 * s * s) * (0.6 + 0.8 * seed[i]);
+    let torque = d * kk;
+    const fric = 5 * (1 - tp) * (1 - tp);
+    let w = av[i];
+    if (Math.abs(w) < 0.05 && Math.abs(torque) < fric) w = 0;
+    else {
+      torque -= Math.sign(torque) * fric * 0.6;
+      w += (torque - w * 2 * Math.sqrt(kk) * 0.5) * dt;
+      ang[i] += w * dt;
+    }
+    av[i] = w;
+    // drift: hops die out quickly; jolted filings creep toward the poles
+    let ux = vx[i], uy = vy[i];
+    if (tp > 0.02) {
+      const fn = pull / (rn2 * rn2) * 0.004, fs = pull / (rs2 * rs2) * 0.004;
+      let ax = (nx - x) * fn + (sx - x) * fs, ay = (ny - y) * fn + (sy - y) * fs;
+      const am = Math.hypot(ax, ay), cap = 420;
+      if (am > cap) { ax *= cap / am; ay *= cap / am; }
+      ux += ax * tp * dt; uy += ay * tp * dt;
+      // chaining: jolted filings slide sideways onto the nearest field line,
+      // which is what draws the lines you see in the real thing
+      if (seed[i] < 0.78 && b2 > 1e-12) {
+        let psi = Math.atan2(dny, dnx) - Math.atan2(dsy, dsx);
+        psi -= TAU * Math.round(psi / TAU);
+        const band = Math.round(psi / BAND) * BAND + (seed[i] / 0.78 - 0.5) * BAND * 0.6;
+        const err = psi - band;
+        // grad psi is the field turned 90 degrees
+        let gx = -by, gy = bx;
+        const pullIn = 7 * (0.5 + 0.5 * s);
+        let mx = -err * gx / b2 * pullIn, my = -err * gy / b2 * pullIn;
+        const mm = Math.hypot(mx, my);
+        if (mm > 75) { mx *= 75 / mm; my *= 75 / mm; }
+        ux += mx * tp * dt * 10; uy += my * tp * dt * 10;
+      }
+    }
+    if (ux !== 0 || uy !== 0) {
+      ux *= damp; uy *= damp;
+      x += ux * dt; y += uy * dt;
+      if (Math.abs(ux) + Math.abs(uy) < 0.05) ux = uy = 0;
+      fx_[i] = x; fy_[i] = y; vx[i] = ux; vy[i] = uy;
+      motion += (Math.abs(ux) + Math.abs(uy)) * 0.02;
+    }
+    motion += Math.abs(w);
+    // hidden while under the magnet
+    const ox = x - m.x, oy = y - m.y;
+    const under = Math.abs(ox * ca + oy * sa) < hl && Math.abs(-ox * sa + oy * ca) < hw;
+    const o = i * 4;
+    dyn[o] = x; dyn[o + 1] = y; dyn[o + 2] = ang[i]; dyn[o + 3] = under ? 0 : 1;
+  }
+  return motion;
+}
+
+/* ------------------------------------------------------------------ */
+/* Drawing the magnet on the 2D canvas. Light comes from the top left   */
+/* of the screen whichever way the bar points: the sheen and the bevel  */
+/* are painted in screen space, the brushing and stamps turn with it.   */
+/* ------------------------------------------------------------------ */
+let hover = null;
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function drawMagnet() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, fx.width, fx.height);
+  const m = mag;
+  if (!m) return;
+  const L = m.len, w = m.w, r = 2.5, c = Math.cos(m.a), s = Math.sin(m.a);
+  const local = () => ctx.setTransform(dpr * c, dpr * s, -dpr * s, dpr * c, dpr * m.x, dpr * m.y);
+  const world = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const R = Math.hypot(L, w) / 2;
+  const sheen = (stops) => {
+    const g = ctx.createLinearGradient(m.x - R * 0.6, m.y - R * 0.6, m.x + R * 0.6, m.y + R * 0.6);
+    stops.forEach(([o, col]) => g.addColorStop(o, col));
+    return g;
+  };
+  const lift = m.lift;
+
+  // two shadows on the paper: a wide soft one and a tight contact line
+  local(); rr(-L / 2, -w / 2, L, w, r);
+  ctx.fillStyle = "#8a8378";
+  ctx.shadowColor = `rgba(60,45,25,${0.26 - lift * 0.06})`;
+  ctx.shadowBlur = (12 + 22 * lift) * dpr; ctx.shadowOffsetX = (3 + 9 * lift) * dpr; ctx.shadowOffsetY = (5 + 14 * lift) * dpr;
+  ctx.fill();
+  ctx.shadowColor = `rgba(40,28,12,${0.5 * (1 - lift)})`;
+  ctx.shadowBlur = 2.5 * dpr; ctx.shadowOffsetX = 0.8 * dpr; ctx.shadowOffsetY = 1.4 * dpr;
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+
+  ctx.save();
+  local(); rr(-L / 2, -w / 2, L, w, r); ctx.clip();
+  // steel, lit from the top left
+  world();
+  ctx.fillStyle = sheen([[0, "#f4f5f7"], [0.42, "#cdd1d6"], [0.5, "#b3b8be"], [0.62, "#c4c8cd"], [1, "#8b9198"]]);
+  ctx.fillRect(m.x - R, m.y - R, 2 * R, 2 * R);
+  // brushed grain along the length
+  local();
+  for (const [t, light, a] of m.brush) {
+    ctx.fillStyle = light ? `rgba(255,255,255,${0.16 * a})` : `rgba(40,45,52,${0.1 * a})`;
+    ctx.fillRect(-L / 2, -w / 2 + t * w, L, 0.6);
+  }
+  // north half: red enamel with its own soft sheen
+  ctx.beginPath(); ctx.rect(0, -w / 2 - 1, L / 2 + 1, w + 2); ctx.clip();
+  world();
+  ctx.fillStyle = sheen([[0, "#ee6a5f"], [0.45, "#cf3a31"], [0.55, "#bb2e27"], [1, "#82201b"]]);
+  ctx.fillRect(m.x - R, m.y - R, 2 * R, 2 * R);
+  ctx.restore();
+
+  // where the paint stops: a thin dark lip
+  ctx.save(); local();
+  ctx.fillStyle = "rgba(70,20,15,.35)"; ctx.fillRect(-0.4, -w / 2, 0.9, w);
+  ctx.restore();
+
+  // bevel: bright on edges facing the light, dark on the far ones
+  ctx.save();
+  local(); rr(-L / 2 + 0.6, -w / 2 + 0.6, L - 1.2, w - 1.2, r);
+  world();
+  ctx.strokeStyle = sheen([[0, "rgba(255,255,255,.95)"], [0.48, "rgba(255,255,255,.15)"], [0.52, "rgba(0,0,0,.08)"], [1, "rgba(20,20,25,.45)"]]);
+  ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.restore();
+
+  // stamped letters
+  ctx.save(); local();
+  ctx.font = `700 ${Math.round(w * 0.5)}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillText("S", -L * 0.33 + 0.6, 1.6);
+  ctx.fillStyle = "rgba(45,50,58,.62)"; ctx.fillText("S", -L * 0.33, 1);
+  ctx.fillStyle = "rgba(255,235,230,.88)"; ctx.fillText("N", L * 0.33, 1);
+  ctx.restore();
+
+  // turning hint around the bar when an end is hovered
+  if (hover && hover.end && !drag) {
+    ctx.save(); world();
+    ctx.strokeStyle = "rgba(40,30,20,.22)"; ctx.lineWidth = 1; ctx.setLineDash([3, 6]);
+    ctx.beginPath(); ctx.arc(m.x, m.y, L * 0.6, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Sound: a thunk when the magnet is set down, a tick when it lifts, a  */
+/* soft paper tap, and the hiss of filings turning                      */
+/* ------------------------------------------------------------------ */
+let audio = null, master = null, noise = null, rustleGain = null, lastLvl = 0;
+let soundOn = store.get("mag:sound") !== "off";
+const soundBtn = document.getElementById("sound");
+soundBtn.setAttribute("aria-pressed", String(soundOn));
+soundBtn.addEventListener("click", () => {
+  soundOn = !soundOn;
+  soundBtn.setAttribute("aria-pressed", String(soundOn));
+  store.set("mag:sound", soundOn ? "on" : "off");
+  if (master) master.gain.setTargetAtTime(soundOn ? 1 : 0, audio.currentTime, 0.02);
+});
+function createAudio() {
+  if (!audio) {
+    try { audio = new AudioContext({ latencyHint: "interactive" }); } catch { return; }
+    master = audio.createGain();
+    master.gain.value = soundOn ? 1 : 0;
+    master.connect(audio.destination);
+    noise = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = audio.createBufferSource();
+    src.buffer = noise; src.loop = true;
+    const hp = audio.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 2200;
+    const bp = audio.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 5600; bp.Q.value = 0.6;
+    rustleGain = audio.createGain(); rustleGain.gain.value = 0;
+    src.connect(hp).connect(bp).connect(rustleGain).connect(master);
+    src.start();
+  }
+}
+/** Browsers only allow sound after a click, tap or key: on that first gesture, resume.
+    The device itself is opened earlier (see below), so the first sound isn't late. */
+function ensureAudio() {
+  createAudio();
+  if (audio && audio.state !== "running") audio.resume().catch(() => {});
+}
+// Opening the sound device is slow, so start it as soon as the visitor moves or touches
+// anything (not at load, where it would stall the page); a gesture then only resumes it.
+{
+  const gesture = new Set(["pointerdown", "pointerup", "keydown", "touchend", "click"]);
+  const all = ["pointermove", "pointerover", "focusin", "wheel", ...gesture];
+  const warm = (e) => {
+    if (gesture.has(e.type)) ensureAudio(); else createAudio();
+    if (audio && audio.state === "running") for (const ev of all) removeEventListener(ev, warm, true);
+  };
+  for (const ev of all) addEventListener(ev, warm, { capture: true, passive: true });
+}
+function burst(t, type, f, q, gain, decay) {
+  const src = audio.createBufferSource(); src.buffer = noise;
+  const flt = audio.createBiquadFilter(); flt.type = type; flt.frequency.value = f; flt.Q.value = q;
+  const g = audio.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+  src.connect(flt).connect(g).connect(master);
+  src.start(t, Math.random() * 1.8, decay + 0.02);
+}
+function tone(t, f0, f1, gain, decay) {
+  const o = audio.createOscillator();
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + decay * 0.6);
+  const g = audio.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+  o.connect(g).connect(master); o.start(t); o.stop(t + decay + 0.02);
+}
+function thunk(v = 1) {
+  if (!audio || !soundOn) return;
+  const t = audio.currentTime + 0.003;
+  tone(t, 210, 72, 0.4 * v, 0.16);
+  burst(t, "bandpass", 1900, 1.1, 0.22 * v, 0.03);
+}
+function tick() {
+  if (!audio || !soundOn) return;
+  burst(audio.currentTime + 0.003, "bandpass", 3600, 2, 0.12, 0.02);
+}
+function paperSound(v) {
+  if (!audio || !soundOn) return;
+  const t = audio.currentTime + 0.003;
+  tone(t, 130, 80, 0.22 * v, 0.09);
+  burst(t, "lowpass", 900, 0.7, 0.3 * v, 0.07);
+}
+function rustle(motion) {
+  if (!rustleGain) return;
+  const lvl = Math.min(0.08, (motion / Math.max(1, N)) * 0.045);
+  if (Math.abs(lvl - lastLvl) < 0.001) return;
+  lastLvl = lvl;
+  rustleGain.gain.setTargetAtTime(lvl, audio.currentTime, 0.07);
+}
+
+/* ------------------------------------------------------------------ */
+/* Pointer: grab the middle to move the magnet, an end to turn it, tap  */
+/* it to flip it. Tapping bare paper shakes the filings near there.     */
+/* ------------------------------------------------------------------ */
+let drag = null;
+function hit(px, py) {
+  const m = mag, pad = coarse ? 14 : 6;
+  const dx = px - m.x, dy = py - m.y, c = Math.cos(m.a), s = Math.sin(m.a);
+  const lx = dx * c + dy * s, ly = -dx * s + dy * c;
+  if (Math.abs(lx) <= m.len / 2 + pad && Math.abs(ly) <= m.w / 2 + pad) return { end: Math.abs(lx) > m.len * 0.3 };
+  return null;
+}
+const pos = (e) => { const r = fx.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
+fx.addEventListener("pointerdown", (e) => {
+  ensureAudio();
+  const p = pos(e);
+  const h = hit(p.x, p.y);
+  if (!h) { tapAt(p.x, p.y); return; }
+  const m = mag;
+  m.flip = null;
+  drag = { id: e.pointerId, spin: h.end, sx: p.x, sy: p.y, offx: m.x - p.x, offy: m.y - p.y,
+           a0: m.a, g0: Math.atan2(p.y - m.y, p.x - m.x), moved: false };
+  try { fx.setPointerCapture(e.pointerId); } catch {}
+  fx.classList.add("dragging");
+  active = true;
+});
+fx.addEventListener("pointermove", (e) => {
+  const p = pos(e);
+  if (!drag) {
+    const h = hit(p.x, p.y);
+    const changed = !!h !== !!hover || (h && hover && h.end !== hover.end);
+    hover = h;
+    fx.classList.toggle("over", !!h);
+    if (changed) overlayDirty = true;
+    return;
+  }
+  if (e.pointerId !== drag.id) return;
+  const m = mag;
+  if (!drag.moved && Math.hypot(p.x - drag.sx, p.y - drag.sy) > 6) { drag.moved = true; tick(); }
+  if (!drag.moved) return;
+  if (drag.spin) m.a = drag.a0 + (Math.atan2(p.y - m.y, p.x - m.x) - drag.g0);
+  else {
+    m.x = Math.max(0, Math.min(W, p.x + drag.offx));
+    m.y = Math.max(0, Math.min(H, p.y + drag.offy));
+  }
+  const r = m.len * 1.4;
+  dragTap = { x: m.x, y: m.y, r2: r * r, v: 0.5 };
+  overlayDirty = active = true;
+});
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const m = mag;
+  if (!drag.moved) {
+    m.flip = { from: m.a, to: m.a + Math.PI, t: 0 };
+    tick();
+  } else {
+    thunk(0.8);
+    const r = m.len * 1.1;
+    taps.push({ x: m.x, y: m.y, r2: r * r, v: 0.8 });
+    kick(m.x, m.y, r, 0.3);
+  }
+  dragTap = null;
+  drag = null;
+  fx.classList.remove("dragging");
+  overlayDirty = active = true;
+}
+fx.addEventListener("pointerup", endDrag);
+fx.addEventListener("pointercancel", endDrag);
+fx.addEventListener("pointerleave", () => { if (!drag && hover) { hover = null; fx.classList.remove("over"); overlayDirty = true; } });
+
+/* ------------------------------------------------------------------ */
+/* Buttons and keys                                                     */
+/* ------------------------------------------------------------------ */
+document.getElementById("tap").addEventListener("click", () => { ensureAudio(); tapAll(); });
+const modeBtn = document.getElementById("mode");
+const showMode = () => { modeBtn.innerHTML = `view <span class="val">${mode.v}</span>`; };
+showMode();
+modeBtn.addEventListener("click", () => {
+  ensureAudio();
+  mode.v = mode.v === "filings" ? "compass" : "filings";
+  store.set("mag:mode", mode.v);
+  showMode();
+  tapAll();
+});
+document.getElementById("reset").addEventListener("click", () => {
+  ensureAudio();
+  sprinkle();
+  placeMagnet();
+  overlayDirty = true;
+  tapG = 1;
+  paperSound(1);
+});
+addEventListener("keydown", (e) => {
+  if (e.code === "Space" && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); ensureAudio(); tapAll(); }
+});
+
+/* ------------------------------------------------------------------ */
+/* Size and loop                                                        */
+/* ------------------------------------------------------------------ */
+function resize() {
+  const oldW = W, oldH = H;
+  W = innerWidth; H = innerHeight; U = Math.min(W, H);
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  sizeCanvases();
+  gl.viewport(0, 0, glc.width, glc.height);
+  if (mag) {
+    if (oldW) { mag.x *= W / oldW; mag.y *= H / oldH; }
+    Object.assign(mag, magSize());
+  }
+  // a phone's address bar only nudges the height: keep the filings unless they no longer cover the screen
+  if (W !== oldW || H > coveredH) { sprinkle(); tapG = Math.max(tapG, 0.6); }
+  overlayDirty = needDraw = active = true;
+}
+
+function draw() {
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(prog);
+  gl.bindVertexArray(vao);
+  const compass = mode.v === "compass";
+  // in compass view only one in seven filings becomes a needle, so they don't crowd
+  const count = compass ? Math.floor(N / 7) : N;
+  gl.vertexAttrib4f(3, W, H, compass ? 1 : 0, 1);
+  gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+  gl.vertexAttrib4f(3, W, H, compass ? 1 : 0, 0);
+  gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+}
+
+const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(1 / 30, (now - last) / 1000);
+  last = now;
+  update(dt);
+  requestAnimationFrame(frame);
+}
+function update(dt) {
+  const m = mag;
+  let anim = false;
+  if (m.flip) {
+    m.flip.t = Math.min(1, m.flip.t + dt / (reduced ? 0.12 : 0.42));
+    m.a = m.flip.from + (m.flip.to - m.flip.from) * ease(m.flip.t);
+    anim = true;
+    if (m.flip.t >= 1) { m.a %= TAU; m.flip = null; thunk(0.7); }
+  }
+  // the bar rises a little while held or flipping, and its shadow spreads
+  const liftGoal = drag && drag.moved ? 1 : (m.flip ? 0.6 * Math.sin(Math.PI * m.flip.t) : 0);
+  if (Math.abs(m.lift - liftGoal) > 0.002) { m.lift += (liftGoal - m.lift) * Math.min(1, dt * 14); anim = true; }
+  else m.lift = liftGoal;
+  if (anim) overlayDirty = true;
+  tapG = Math.max(0, tapG - dt / 1.5);
+  for (let i = taps.length - 1; i >= 0; i--) { taps[i].v -= dt / 1.1; if (taps[i].v <= 0) taps.splice(i, 1); }
+  if (active || anim) {
+    const motion = step(dt);
+    gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, dyn);
+    needDraw = true;
+    rustle(motion);
+    active = motion > N * 0.002 || tapG > 0 || taps.length > 0 || anim || !!dragTap;
+  } else rustle(0);
+  if (needDraw) { draw(); needDraw = false; }
+  if (overlayDirty) { drawMagnet(); overlayDirty = false; }
+}
+
+resize();
+placeMagnet();
+addEventListener("resize", resize);
+// the stamped letters use the mono font: repaint once it has arrived
+if (document.fonts) document.fonts.ready.then(() => { overlayDirty = true; });
+// Start freshly sprinkled, then everything settles into the field
+tapG = 1;
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
