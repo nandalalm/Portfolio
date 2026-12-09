@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Playground · Cradle</title>
+<meta name="description" content="A 3D Newton's cradle in three.js: pull back one, two or three chrome balls, let go and hear the clacks. Real collision physics, slow motion and three finishes." />
+<!-- A frame with three hanging balls -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2306080c'/%3E%3Cpath d='M5 27V6h22v21' fill='none' stroke='%239aa5b4' stroke-width='2'/%3E%3Cpath d='M11 6v13M16 6v13M21 6v13' stroke='%237d8794' stroke-width='1'/%3E%3Ccircle cx='11' cy='21' r='3' fill='%23e8ecf2'/%3E%3Ccircle cx='16' cy='21' r='3' fill='%23e8ecf2'/%3E%3Ccircle cx='21' cy='21' r='3' fill='%237fb4ff'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link id="fonts" rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap" /></noscript>
+<style>
+  :root { --bg: #06080c; --ink: #e8ecf2; --dim: #7d8794; --accent: #7fb4ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
+  body { font-family: "Space Grotesk", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+         background: radial-gradient(120% 75% at 50% 62%, #0e1623 0%, var(--bg) 62%); }
+  main { height: 100%; display: flex; flex-direction: column; }
+  h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .ui { padding: 20px 26px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+        font: 500 12px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .04em; color: var(--dim); }
+  .ui b { color: var(--ink); font-weight: 500; }
+  .ui button { font: inherit; color: var(--dim); background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1);
+               border-radius: 999px; padding: 8px 14px; cursor: pointer; transition: .2s; white-space: nowrap; }
+  .ui button:hover { color: var(--ink); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+  .ui button[aria-pressed="true"] { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+  .ui button .val { color: var(--ink); }
+  .ui button[aria-pressed="true"] .val { color: inherit; }
+  .ui .group { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .ui.bottom { justify-content: center; }
+  .hint .tip { transition: color .7s ease, text-shadow .7s ease; }
+  .hint .tip.on { color: var(--ink); text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 65%, transparent); }
+  @media (max-width: 700px) {
+    .ui { padding: 14px; }
+    .ui .hint { display: none; }
+    .ui .group { gap: 6px; }
+    .ui button { padding: 7px 10px; }
+  }
+  .stage { position: relative; flex: 1; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  canvas.over { cursor: pointer; }
+  canvas.dragging { cursor: grabbing; }
+  .fallback { position: absolute; inset: 0; display: none; place-items: center; text-align: center; padding: 24px; color: var(--dim);
+              font: 14px/1.6 "JetBrains Mono", monospace; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+  "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js" />
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.min.js" />
+</head>
+<body>
+<main>
+<h1>Newton's cradle</h1>
+<div class="ui top">
+  <span><b>04</b> &nbsp;/ cradle</span>
+  <span class="hint" id="hint"><span class="tip">pull a ball and let go</span> · <span class="tip">drag to turn it</span> · <span class="tip">scroll to zoom</span></span>
+  <div class="group"><button id="sound" aria-pressed="true">sound</button></div>
+</div>
+<div class="stage" id="stage">
+  <canvas id="c" aria-hidden="true"></canvas>
+  <div class="fallback" id="fb">This one needs WebGL. Try another browser?</div>
+</div>
+<div class="ui bottom">
+  <div class="group">
+    <button id="count"></button>
+    <button id="finish"></button>
+    <button id="slow" aria-pressed="false">slow motion</button>
+    <button id="stop">stop</button>
+  </div>
+</div>
+</main>
+
+<script type="module">
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+};
+const yieldToMain = () => (globalThis.scheduler && scheduler.yield ? scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
+
+// Light up one hint at a time
+{
+  const tips = [...document.querySelectorAll("#hint .tip")];
+  let i = 0;
+  const step = () => {
+    tips.forEach((t) => t.classList.remove("on"));
+    setTimeout(() => { tips[i].classList.add("on"); i = (i + 1) % tips.length; }, 900);
+  };
+  if (!reduced) { setTimeout(step, 1200); setInterval(step, 3200); }
+}
+
+/** A button that steps through a list of values and remembers the choice */
+function cycler(id, key, values, label, onChange, def) {
+  const el = document.getElementById(id);
+  let i = values.map(String).indexOf(store.get(key));
+  if (i < 0) i = Math.max(0, values.indexOf(def));
+  const show = () => { el.innerHTML = `${label} <span class="val">${values[i]}</span>`; };
+  show();
+  el.addEventListener("click", () => { i = (i + 1) % values.length; store.set(key, String(values[i])); show(); onChange(values[i]); });
+  return { get: () => values[i] };
+}
+function toggle(id, key, onChange) {
+  const el = document.getElementById(id);
+  let on = store.get(key) === "on";
+  el.setAttribute("aria-pressed", String(on));
+  el.addEventListener("click", () => { on = !on; el.setAttribute("aria-pressed", String(on)); store.set(key, on ? "on" : "off"); onChange && onChange(on); });
+  return { get: () => on };
+}
+
+/* ------------------------------------------------------------------ */
+/* Renderer, camera, light                                              */
+/* ------------------------------------------------------------------ */
+const stage = document.getElementById("stage");
+const canvas = document.getElementById("c");
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+} catch {
+  document.getElementById("fb").style.display = "grid";
+  throw new Error("no webgl");
+}
+renderer.setClearColor(0x000000, 0);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x10141b, 1.5));
+const key = new THREE.DirectionalLight(0xffffff, 2.6);
+key.position.set(-3, 9, 5);
+scene.add(key, key.target);
+
+/* ------------------------------------------------------------------ */
+/* Chrome without an environment map: a matcap painted on a canvas.     */
+/* Bright studio sky on top, dark horizon, a floor below, one softbox   */
+/* and a cool rim. Brass and onyx are the same picture, tinted.         */
+/* ------------------------------------------------------------------ */
+function makeMatcap(tint) {
+  const s = 256;
+  const c = document.createElement("canvas");
+  c.width = c.height = s;
+  const x = c.getContext("2d", { willReadFrequently: true });
+  const g = x.createLinearGradient(0, 0, 0, s);
+  g.addColorStop(0, "#f4f7fb"); g.addColorStop(0.3, "#b7c0cc"); g.addColorStop(0.46, "#4a525e");
+  g.addColorStop(0.52, "#0b0e13"); g.addColorStop(0.68, "#262d38"); g.addColorStop(0.86, "#3a4350"); g.addColorStop(1, "#090b0f");
+  x.fillStyle = g; x.fillRect(0, 0, s, s);
+  const spot = (cx, cy, r, a) => {
+    const rg = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+    rg.addColorStop(0, `rgba(255,255,255,${a})`); rg.addColorStop(0.4, `rgba(255,255,255,${a * 0.8})`); rg.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = rg; x.fillRect(0, 0, s, s);
+  };
+  spot(s * 0.33, s * 0.24, s * 0.17, 1);
+  spot(s * 0.72, s * 0.3, s * 0.08, 0.7);
+  const rim = x.createRadialGradient(s / 2, s / 2, s * 0.36, s / 2, s / 2, s * 0.5);
+  rim.addColorStop(0, "rgba(127,180,255,0)"); rim.addColorStop(1, "rgba(127,180,255,.45)");
+  x.fillStyle = rim; x.fillRect(0, 0, s, s);
+  if (tint) {
+    x.globalCompositeOperation = "multiply";
+    x.fillStyle = tint; x.fillRect(0, 0, s, s);
+    x.globalCompositeOperation = "source-over";
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const FINISHES = { chrome: null, brass: "#ffd98a", onyx: "#55606f" };
+const matcaps = {};
+const chrome = new THREE.MeshMatcapMaterial();
+const frameMat = new THREE.MeshMatcapMaterial({ matcap: makeMatcap(null) });
+const stringMat = new THREE.MeshBasicMaterial({ color: 0xcfd6df, transparent: true, opacity: 0.55 });
+const baseMat = new THREE.MeshStandardMaterial({ color: 0x11161e, roughness: 0.42, metalness: 0 });
+const trimMat = new THREE.MeshBasicMaterial({ color: 0x7fb4ff, transparent: true, opacity: 0.55 });
+/* Soft shadows are painted, not shadow-mapped: a blurred disc under each
+   ball that spreads and fades as the ball rises, and a long smudge under
+   each rail. No shadow shaders to compile, so the page starts quickly. */
+function softTexture() {
+  const s = 128;
+  const c = document.createElement("canvas");
+  c.width = c.height = s;
+  const x = c.getContext("2d", { willReadFrequently: true });
+  const g = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(0.45, "rgba(0,0,0,.55)"); g.addColorStop(1, "rgba(0,0,0,0)");
+  x.fillStyle = g; x.fillRect(0, 0, s, s);
+  return new THREE.CanvasTexture(c);
+}
+const soft = softTexture();
+const shadowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+function shadowMat(o) { return new THREE.MeshBasicMaterial({ map: soft, transparent: true, depthWrite: false, opacity: o }); }
+function setFinish(name) {
+  matcaps[name] ||= makeMatcap(FINISHES[name]);
+  chrome.matcap = matcaps[name];
+  chrome.needsUpdate = true;
+  wake();
+}
+
+/* ------------------------------------------------------------------ */
+/* The cradle                                                           */
+/* ------------------------------------------------------------------ */
+const R = 0.5;              // ball radius
+const L = 3.2;              // pivot to ball centre
+const D = 1.25;             // half the distance between the two rails
+const GAP = 0.004;          // balls hang a hair apart
+const PERIOD = 1.2;         // seconds per full swing
+const G = L * (2 * Math.PI / PERIOD) ** 2;
+const ballGeo = new THREE.SphereGeometry(R, 48, 32);
+const capGeo = new THREE.CylinderGeometry(0.07, 0.09, 0.12, 16);
+const stringGeo = new THREE.CylinderGeometry(0.011, 0.011, 1, 6);
+const beadGeo = new THREE.SphereGeometry(0.06, 12, 8);
+const footGeo = new THREE.CylinderGeometry(0.17, 0.2, 0.07, 24);
+
+// model turns about the cradle's centre; rig holds the cradle, offset so its centre sits at model's origin
+const model = new THREE.Group();
+scene.add(model);
+const rig = new THREE.Group();
+model.add(rig);
+const box = new THREE.Box3();
+let corners = [];
+let n = 0, px = [], th, om, held, pend = [], balls = [], blobs = [];
+
+function rodPath(X, top, bottom, z, c = 0.38) {
+  const v = (x, y) => new THREE.Vector3(x, y, z);
+  const p = new THREE.CurvePath();
+  p.add(new THREE.LineCurve3(v(-X, bottom), v(-X, top - c)));
+  p.add(new THREE.QuadraticBezierCurve3(v(-X, top - c), v(-X, top), v(-X + c, top)));
+  p.add(new THREE.LineCurve3(v(-X + c, top), v(X - c, top)));
+  p.add(new THREE.QuadraticBezierCurve3(v(X - c, top), v(X, top), v(X, top - c)));
+  p.add(new THREE.LineCurve3(v(X, top - c), v(X, bottom)));
+  return p;
+}
+
+function build(count) {
+  for (const o of [...rig.children]) {
+    rig.remove(o);
+    o.traverse((m) => { if (m.geometry && m.userData.own) m.geometry.dispose(); });
+  }
+  n = count;
+  const pitch = 2 * R + GAP;
+  const span = (n - 1) * pitch;
+  px = Array.from({ length: n }, (_, i) => -span / 2 + i * pitch);
+  th = new Float64Array(n); om = new Float64Array(n); held = new Uint8Array(n);
+  const X = span / 2 + R + 1.05;
+  const baseTop = -L - R - 0.8;
+
+  const base = new THREE.Mesh(new RoundedBoxGeometry(2 * X + 1.3, 0.44, 2 * D + 1.4, 4, 0.14), baseMat);
+  base.userData.own = true;
+  base.position.y = baseTop - 0.22;
+  rig.add(base);
+  // a thin glowing inlay along the front edge
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(2 * X + 0.4, 0.025, 0.025), trimMat);
+  trim.userData.own = true;
+  trim.position.set(0, baseTop - 0.1, D + 0.71);
+  rig.add(trim);
+
+  // rails cast a long faint smudge straight down
+  for (const z of [-D, D]) {
+    const sm = new THREE.Mesh(shadowGeo, shadowMat(0.35));
+    sm.scale.set(2 * X + 0.6, 1, 0.5);
+    sm.position.set(0, baseTop + 0.004, z);
+    rig.add(sm);
+  }
+  for (const z of [-D, D]) {
+    const rod = new THREE.Mesh(new THREE.TubeGeometry(rodPath(X, 0, baseTop, z), 220, 0.065, 12, false), frameMat);
+    rod.userData.own = true;
+    rig.add(rod);
+    for (const sx of [-X, X]) {
+      const foot = new THREE.Mesh(footGeo, frameMat);
+      foot.position.set(sx, baseTop + 0.035, z);
+      rig.add(foot);
+    }
+    for (const p of px) {
+      const bead = new THREE.Mesh(beadGeo, frameMat);
+      bead.position.set(p, 0, z);
+      rig.add(bead);
+    }
+  }
+
+  pend = []; balls = []; blobs = [];
+  const top = new THREE.Vector3(0, -L + R + 0.1, 0);
+  for (let i = 0; i < n; i++) {
+    const g = new THREE.Group();
+    g.position.set(px[i], 0, 0);
+    const ball = new THREE.Mesh(ballGeo, chrome);
+    ball.position.y = -L;
+    ball.userData.index = i;
+    g.add(ball);
+    const cap = new THREE.Mesh(capGeo, chrome);
+    cap.position.y = -L + R + 0.03;
+    g.add(cap);
+    for (const z of [-D, D]) {
+      const a = new THREE.Vector3(0, 0, z);
+      const dir = top.clone().sub(a);
+      const s = new THREE.Mesh(stringGeo, stringMat);
+      s.scale.y = dir.length();
+      s.position.copy(a).addScaledVector(dir, 0.5);
+      s.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      g.add(s);
+    }
+    rig.add(g);
+    pend.push(g); balls.push(ball);
+    const blob = new THREE.Mesh(shadowGeo, shadowMat(0.7));
+    blob.position.set(px[i], baseTop + 0.006, 0);
+    rig.add(blob);
+    blobs.push(blob);
+  }
+  key.target.position.set(0, baseTop, 0);
+  // find the cradle's true bounds, centre it on the turning point, and frame it
+  model.quaternion.identity();
+  model.position.set(0, 0, 0);
+  rig.position.set(0, 0, 0);
+  model.updateMatrixWorld(true);
+  box.setFromObject(rig);
+  const c = box.getCenter(new THREE.Vector3());
+  model.position.copy(c);
+  rig.position.copy(c).negate();
+  target.copy(c);
+  corners = [];
+  for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z));
+  fit();
+  wake();
+}
+
+/* ------------------------------------------------------------------ */
+/* Physics. Each ball is a pendulum angle. Neighbours that touch and    */
+/* close in trade momentum through an impulse along the line between    */
+/* their centres; the impulse runs ball to ball, so one in means one    */
+/* out. Held balls act as a wall.                                       */
+/* ------------------------------------------------------------------ */
+// restitution and air drag: tuned so a swing fades out in about 20 seconds
+const E = 0.982, AIR = 0.22;
+// a little rubbing where the strings meet the rails: it barely touches big swings,
+// but it ends the last tiny wobble cleanly instead of letting it linger
+const PIVOT = 0.16;
+let lastClack = 0;
+function collide() {
+  for (let pass = 0; pass < n; pass++) {
+    let any = false;
+    const fwd = pass % 2 === 0;
+    for (let k = 0; k < n - 1; k++) {
+      const i = fwd ? k : n - 2 - k, j = i + 1;
+      const si = Math.sin(th[i]), ci = Math.cos(th[i]), sj = Math.sin(th[j]), cj = Math.cos(th[j]);
+      let dx = px[j] + L * sj - (px[i] + L * si), dy = -L * cj + L * ci;
+      const d = Math.hypot(dx, dy);
+      if (d >= 2 * R) continue;
+      dx /= d; dy /= d;
+      // how much of each ball's swing points along the contact line
+      const ai = ci * dx + si * dy, aj = cj * dx + sj * dy;
+      const wi = held[i] ? 0 : ai * ai, wj = held[j] ? 0 : aj * aj, ws = wi + wj;
+      if (ws < 1e-6) continue;
+      const vn = L * (om[i] * ai - om[j] * aj);
+      if (vn > 0) {
+        const jm = ((1 + E) * vn) / ws;
+        if (!held[i]) om[i] -= (jm * ai) / L;
+        if (!held[j]) om[j] += (jm * aj) / L;
+        any = true;
+        impact(vn);
+      }
+      const pen = 2 * R - d;
+      if (pen > 1e-4) {
+        if (!held[i]) th[i] -= (pen * ai) / (ws * L);
+        if (!held[j]) th[j] += (pen * aj) / (ws * L);
+      }
+    }
+    if (!any) break;
+  }
+}
+let hold = null;   // { i, th, om } while a ball is held by the pointer or a swing
+function simulate(dt) {
+  const steps = Math.min(64, Math.max(1, Math.ceil(dt * 720)));
+  const h = dt / steps;
+  for (let s = 0; s < steps; s++) {
+    if (hold) {
+      held.fill(0);
+      const { i } = hold;
+      held[i] = 1;
+      // balls in the way come along; those already swinging farther out stay free
+      if (hold.th < 0) { for (let j = i - 1; j >= 0 && th[j] > hold.th - 1e-3; j--) held[j] = 1; }
+      else if (hold.th > 0) { for (let j = i + 1; j < n && th[j] < hold.th + 1e-3; j++) held[j] = 1; }
+    }
+    for (let i = 0; i < n; i++) {
+      if (held[i]) { th[i] = hold.th; om[i] = hold.om; continue; }
+      om[i] += -(G / L) * Math.sin(th[i]) * h;
+      om[i] *= 1 - AIR * h;
+      om[i] -= Math.sign(om[i]) * Math.min(Math.abs(om[i]), PIVOT * h);
+      th[i] += om[i] * h;
+    }
+    collide();
+  }
+}
+function release() {
+  if (!hold) return;
+  // a hard fling never swings the balls higher than about 75 degrees
+  const room = Math.max(0, Math.cos(hold.th) - Math.cos(1.3));
+  const cap = Math.sqrt((2 * G / L) * room);
+  const w = Math.max(-cap, Math.min(cap, hold.om));
+  for (let i = 0; i < n; i++) if (held[i]) om[i] = w;
+  held.fill(0);
+  hold = null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Sound: steel on steel is a short broadband snap with a few high,     */
+/* quickly dying partials. One clack per impact, even though the        */
+/* impulse hops through every ball in the row.                          */
+/* ------------------------------------------------------------------ */
+let audio = null, master = null, noise = null;
+let soundOn = store.get("cradle:sound") !== "off";
+const soundBtn = document.getElementById("sound");
+soundBtn.setAttribute("aria-pressed", String(soundOn));
+soundBtn.addEventListener("click", () => { soundOn = !soundOn; soundBtn.setAttribute("aria-pressed", String(soundOn)); store.set("cradle:sound", soundOn ? "on" : "off"); });
+function createAudio() {
+  if (!audio) {
+    try { audio = new AudioContext({ latencyHint: "interactive" }); } catch { return; }
+    master = audio.createDynamicsCompressor();
+    master.threshold.value = -12; master.ratio.value = 4;
+    master.connect(audio.destination);
+    noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+}
+/** Browsers only allow sound after a click, tap or key. On that first gesture,
+    resume and play one silent sample so the output is already open for the first clack. */
+function ensureAudio() {
+  createAudio();
+  if (!audio || audio.state === "running") return;
+  audio.resume().then(() => {
+    const s = audio.createBufferSource();
+    s.buffer = audio.createBuffer(1, 1, audio.sampleRate);
+    s.connect(audio.destination);
+    s.start();
+  }).catch(() => {});
+}
+// Opening the sound device is slow, so do it as soon as the visitor moves or
+// touches anything (not at load, where it would stall the page); the first
+// real gesture then only has to resume it.
+{
+  const gesture = new Set(["pointerdown", "pointerup", "keydown", "touchend", "click"]);
+  const warm = (e) => {
+    if (gesture.has(e.type)) ensureAudio(); else createAudio();
+    if (audio && audio.state === "running") for (const ev of all) removeEventListener(ev, warm, true);
+  };
+  const all = ["pointermove", "pointerover", "focusin", "wheel", ...gesture];
+  for (const ev of all) addEventListener(ev, warm, { capture: true, passive: true });
+}
+function impact(vn) {
+  if (vn < 0.25 || !audio || !soundOn || audio.state !== "running") return;
+  const now = audio.currentTime;
+  if (now - lastClack < 0.04) return;
+  lastClack = now;
+  const amp = Math.min(1, vn / 14) ** 0.8;
+  const t = now + 0.002;
+  const detune = 0.97 + Math.random() * 0.06;
+  // the snap
+  const src = audio.createBufferSource(); src.buffer = noise;
+  const hp = audio.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1800;
+  const ng = audio.createGain();
+  ng.gain.setValueAtTime(0.0001, t);
+  ng.gain.exponentialRampToValueAtTime(0.5 * amp, t + 0.0008);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.014);
+  src.connect(hp).connect(ng).connect(master);
+  src.start(t, Math.random() * 0.9, 0.03);
+  // the ring
+  for (const [f, g, dec] of [[3180, 0.22, 0.07], [5350, 0.12, 0.05], [8450, 0.07, 0.035], [1240, 0.05, 0.04]]) {
+    const o = audio.createOscillator();
+    o.frequency.value = f * detune;
+    const og = audio.createGain();
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(g * amp, t + 0.001);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+    o.connect(og).connect(master);
+    o.start(t); o.stop(t + dec + 0.01);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Controls                                                             */
+/* ------------------------------------------------------------------ */
+const count = cycler("count", "cradle:balls", [3, 4, 5], "balls", (v) => { hold = null; build(v); }, 4);
+const finish = cycler("finish", "cradle:finish2", ["brass", "chrome", "onyx"], "finish", setFinish, "brass");
+const slow = toggle("slow", "cradle:slow", wake);
+document.getElementById("stop").addEventListener("click", () => {
+  hold = null; held.fill(0); th.fill(0); om.fill(0);
+  view.zoom = 1; model.quaternion.identity(); spin.set(0, 0, 0);
+  wake();
+});
+
+/* ------------------------------------------------------------------ */
+/* Pointer: pull a ball (and whatever is in its way) along its arc, or  */
+/* drag the air to turn the view. The view springs back on release.     */
+/* ------------------------------------------------------------------ */
+const REST = { yaw: 0.42, pitch: 0.2 };
+const view = { dist: 20, fitDist: 20, zoom: 1 };
+const target = new THREE.Vector3();
+const spin = new THREE.Vector3();        // turning speed while springing back (axis * radians per frame)
+const ray = new THREE.Raycaster();
+const swingPlane = new THREE.Plane();
+const PLANE_LOCAL = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+const turnAxis = new THREE.Vector3(), turnQ = new THREE.Quaternion();
+const ndc = new THREE.Vector2();
+const hitPoint = new THREE.Vector3();
+let ptr = null;
+function setNdc(e) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+}
+function pickBall(e) {
+  setNdc(e);
+  const hits = ray.intersectObjects(balls, false);
+  return hits.length ? hits[0].object.userData.index : -1;
+}
+function angleAt(i, e) {
+  setNdc(e);
+  // the balls swing in the cradle's own plane, wherever the model has been turned
+  model.updateMatrixWorld(true);
+  swingPlane.copy(PLANE_LOCAL).applyMatrix4(rig.matrixWorld);
+  if (!ray.ray.intersectPlane(swingPlane, hitPoint)) return null;
+  rig.worldToLocal(hitPoint);
+  const a = Math.atan2(hitPoint.x - px[i], -hitPoint.y);
+  return Math.max(-1.25, Math.min(1.25, a));
+}
+canvas.addEventListener("pointerdown", (e) => {
+  ensureAudio();
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
+  canvas.classList.add("dragging");
+  const i = pickBall(e);
+  if (i >= 0) {
+    release();
+    hold = { i, th: th[i], om: 0, goal: th[i] };
+    ptr = { id: e.pointerId, ball: i };
+  } else {
+    ptr = { id: e.pointerId, ball: -1, x: e.clientX, y: e.clientY };
+  }
+  wake();
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!ptr) { canvas.classList.toggle("over", pickBall(e) >= 0); return; }
+  if (e.pointerId !== ptr.id) return;
+  if (ptr.ball >= 0) {
+    const a = angleAt(ptr.ball, e);
+    if (a !== null && hold) hold.goal = a;
+  } else {
+    // turn about the camera's own up and right axes, so the model follows the hand from any angle
+    const dx = e.clientX - ptr.x, dy = e.clientY - ptr.y;
+    turnAxis.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    model.quaternion.premultiply(turnQ.setFromAxisAngle(turnAxis, dx * 0.008));
+    turnAxis.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    model.quaternion.premultiply(turnQ.setFromAxisAngle(turnAxis, dy * 0.008));
+    spin.set(0, 0, 0);
+    ptr.x = e.clientX; ptr.y = e.clientY;
+  }
+  wake();
+});
+function endPtr(e) {
+  if (!ptr || e.pointerId !== ptr.id) return;
+  if (ptr.ball >= 0) release();
+  ptr = null;
+  canvas.classList.remove("dragging");
+  wake();
+}
+canvas.addEventListener("pointerup", endPtr);
+canvas.addEventListener("pointercancel", endPtr);
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  view.zoom = Math.max(0.55, Math.min(1.5, view.zoom * Math.exp(e.deltaY * 0.0012)));
+  wake();
+}, { passive: false });
+canvas.addEventListener("dblclick", () => { view.zoom = 1; wake(); });
+
+/* ------------------------------------------------------------------ */
+/* Size, camera, loop                                                   */
+/* ------------------------------------------------------------------ */
+const probe = new THREE.Vector3();
+/** The nearest camera distance at which every corner of the cradle is on screen with a margin */
+function fit() {
+  if (!corners.length) return;
+  const keep = view.dist;
+  let lo = 1, hi = 120;   // stays well inside the camera's far plane
+  for (let k = 0; k < 28; k++) {
+    const mid = (lo + hi) / 2;
+    place(mid);
+    camera.updateMatrixWorld(true);
+    const ok = corners.every((c) => {
+      probe.copy(c).project(camera);
+      return probe.z < 1 && Math.abs(probe.x) <= 0.9 && Math.abs(probe.y) <= 0.88;
+    });
+    if (ok) hi = mid; else lo = mid;
+  }
+  view.fitDist = hi;
+  view.dist = keep;
+  place();
+}
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  if (!w || !h) return;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  fit();
+  view.dist = view.fitDist * view.zoom;
+  wake();
+}
+function place(d = view.dist) {
+  const cp = Math.cos(REST.pitch);
+  camera.position.set(
+    target.x + d * Math.sin(REST.yaw) * cp,
+    target.y + d * Math.sin(REST.pitch),
+    target.z + d * Math.cos(REST.yaw) * cp,
+  );
+  camera.lookAt(target);
+}
+
+let awake = true, last = performance.now();
+function wake() { if (!awake) { awake = true; last = performance.now(); requestAnimationFrame(frame); } }
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  const k60 = dt * 60;
+  const sdt = dt * (slow.get() ? 0.2 : 1);
+
+  // a held ball follows its goal briskly; its speed is what a release throws
+  if (hold) {
+    const prev = hold.th;
+    hold.th += (hold.goal - hold.th) * Math.min(1, 0.45 * k60);
+    const w = sdt > 0 ? (hold.th - prev) / dt : 0;
+    hold.om += (Math.max(-9, Math.min(9, w)) - hold.om) * 0.5;
+  }
+  simulate(sdt);
+  for (let i = 0; i < n; i++) {
+    pend[i].rotation.z = th[i];
+    // shadow sits under the ball, wider and fainter the higher it swings
+    const lift = L * (1 - Math.cos(th[i]));
+    const b = blobs[i];
+    b.position.x = px[i] + L * Math.sin(th[i]);
+    const sc = 1.7 + lift * 0.45;
+    b.scale.set(sc, 1, sc * 0.8);
+    b.material.opacity = 0.75 / (1 + lift * 0.9);
+  }
+
+  // once let go, the model springs back to its resting pose (a spring on the rotation itself)
+  let turned = false;
+  if (!ptr || ptr.ball >= 0) {
+    const q = model.quaternion;
+    if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+    const ang = 2 * Math.acos(Math.min(1, q.w));
+    if (reduced || (ang < 1e-4 && spin.lengthSq() < 1e-10)) { q.identity(); spin.set(0, 0, 0); }
+    else {
+      const s = Math.sqrt(1 - q.w * q.w) || 1;
+      turnAxis.set(q.x / s, q.y / s, q.z / s);
+      spin.addScaledVector(turnAxis, -ang * 0.07 * k60).multiplyScalar(Math.pow(0.72, k60));
+      const w = spin.length();
+      if (w > 0) q.premultiply(turnQ.setFromAxisAngle(turnAxis.copy(spin).divideScalar(w), w * k60));
+      turned = true;
+    }
+  }
+  view.dist += (view.fitDist * view.zoom - view.dist) * Math.min(1, 0.15 * k60);
+  place();
+  renderer.render(scene, camera);
+
+  // sleep once everything has come to rest
+  let moving = !!(hold || ptr) || turned;
+  // at rest once nothing turns; friction may hold a ball a hair off plumb, which is fine
+  // (a ball pausing at the top of its swing is not at rest: gravity is still pulling it)
+  for (let i = 0; i < n && !moving; i++) if (Math.abs(om[i]) > 2e-3 || (G / L) * Math.abs(Math.sin(th[i])) > PIVOT) moving = true;
+  if (Math.abs(view.dist - view.fitDist * view.zoom) > 1e-3) moving = true;
+    if (moving) requestAnimationFrame(frame);
+  else awake = false;
+}
+
+/* ------------------------------------------------------------------ */
+/* Start: build in small steps so the page stays responsive, compile    */
+/* the shaders off the main thread where the browser can. It waits,     */
+/* still, for the first pull.                                           */
+/* ------------------------------------------------------------------ */
+setFinish(finish.get());
+await yieldToMain();
+build(count.get());
+await yieldToMain();
+resize();
+place();
+try { await renderer.compileAsync(scene, camera); } catch {}
+new ResizeObserver(resize).observe(stage);
+last = performance.now();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
