@@ -12,14 +12,15 @@ export const site = {
   github: "https://github.com/nandalalm",
   githubUser: "nandalalm",
   linkedin: "https://www.linkedin.com/in/nandalalm/",
-  /** Public resume PDF (without the phone number). null until it's added to /public */
-  resumeUrl: null as string | null,
+  /** The resume PDF, in /public */
+  resumeUrl: "/Nandalal_M_Resume.pdf" as string | null,
 };
 
 /** REVIEW: three short lines in Nandalal's own voice */
 export const about = [
   "I'm a MERN developer from Calicut, Kerala. I build web and mobile apps end to end, from the database rules to the screen people tap.",
   "Right now I'm building a learning app for EduSolve, an online tuition centre, with React Native and Supabase.",
+  "Along the way I've built logins and role-based access, payments, live chat and, lately, AI features with RAG and the Gemini API.",
   "I studied botany before I wrote code. In 2024 I switched to software full time at Brototype, and I've been shipping since.",
 ];
 
@@ -28,6 +29,8 @@ export type Experience = {
   title: string;
   org: string;
   href?: string;
+  /** Extra links under the organisation (a certificate, say) */
+  links?: { label: string; href: string }[];
   points: string[];
 };
 
@@ -43,17 +46,30 @@ export const experience: Experience[] = [
       "Built the web admin dashboard in React and shipped EduSolve's marketing site in Next.js on Cloudflare Pages.",
     ],
   },
+];
+
+export type Education = {
+  when: string;
+  title: string;
+  org: string;
+  note?: string;
+  /** Links beside it (a certificate, say) */
+  links?: { label: string; href: string }[];
+};
+
+/** As on the resume: the MERN training first, then the degree */
+export const education: Education[] = [
   {
     when: "Jul 2024 – Jul 2026",
-    title: "Full Stack Development (MERN)",
+    title: "Professional Training in Full Stack Development (MERN Stack)",
     org: "Brototype",
-    points: ["Two years of professional training, building and deploying full-stack projects end to end."],
+    links: [{ label: "Certificate", href: "https://drive.google.com/file/d/1ddOe5GLqQIx0iG6KbNwUcH6F8DHAt98w/view?usp=sharing" }],
   },
   {
     when: "Aug 2020 – Sep 2023",
     title: "B.Sc. Botany",
     org: "Zamorin's Guruvayurappan College, Calicut",
-    points: ["Graduated with a CGPA of 7.9 / 10, then moved into software."],
+    note: "CGPA 7.9 / 10",
   },
 ];
 
@@ -257,9 +273,156 @@ export const projects: Project[] = [
       ],
     },
   },
+  {
+    id: "messageapp",
+    name: "MessageApp",
+    tagline: "Live polls and a group chat, both updating in real time.",
+    description:
+      "MERN and TypeScript: create polls and watch votes land live, chat with typing indicators and image sharing, behind OTP sign-up and JWT sessions.",
+    stack: ["React", "TypeScript", "Node.js", "MongoDB", "Socket.IO", "Redis", "AWS S3", "InversifyJS"],
+    repo: "https://github.com/nandalalm/Message-App",
+    image: "/images/projects/messageapp.webp",
+    caseStudy: {
+      role: "Solo full-stack project",
+      status: "Code on GitHub",
+      brief:
+        "One app for two real-time things: polls whose results update for everyone the moment someone votes, and a group chat to talk about them.",
+      built: [
+        "A React 19 (Vite, TypeScript) frontend with Redux Toolkit and Tailwind CSS, and a Node.js and Express API on MongoDB Atlas.",
+        "Polls with multiple options, live vote counts over Socket.IO, and views for active polls, past polls and your own.",
+        "A global chat with typing indicators, editing and deleting your own messages, and paginated history.",
+        "Bulk image sharing in the chat, uploaded straight to S3 with presigned URLs; profile photos on S3 too.",
+        "Sign-up with an emailed OTP (Nodemailer, Redis), JWT access and refresh tokens in HttpOnly cookies, and password reset.",
+      ],
+      hard: [
+        {
+          title: "Everyone sees the same count",
+          text: "A vote is saved, then broadcast over Socket.IO, so every open screen updates at once instead of polling the server. Repeat votes from the same user are blocked.",
+        },
+        {
+          title: "Images that skip the server",
+          text: "The API hands out short-lived S3 presigned URLs and the browser uploads directly to S3, so big images never pass through the Node server.",
+        },
+        {
+          title: "A backend that's easy to change",
+          text: "Data access sits behind repositories and services are wired with InversifyJS dependency injection, keeping business logic separate and testable.",
+        },
+      ],
+    },
+  },
+  {
+    id: "crm-dashboard",
+    name: "CRM Dashboard",
+    tagline: "A customer dashboard where every filter lives in the URL.",
+    description:
+      "A take-home task: Next.js, React Query and shadcn/ui, with full CRUD, filters you can bookmark, drag-and-drop ordering, bulk actions and CSV export.",
+    stack: ["Next.js", "TypeScript", "React Query", "shadcn/ui", "Zod", "Tailwind CSS"],
+    live: "https://crm-dashboard-greentiq-task.vercel.app/",
+    repo: "https://github.com/nandalalm/Customer-Management-System",
+    badge: "Live",
+    image: "/images/projects/crm.webp",
+    caseStudy: {
+      role: "Solo project (a take-home task)",
+      status: "Live",
+      brief:
+        "A customer management dashboard built as a take-home task: browse, search, filter and edit customers quickly, on top of a mock API.",
+      built: [
+        "Next.js 16 (App Router) API routes over an in-memory store seeded with 50 customers.",
+        "A typed service layer (axios) and React Query hooks for every read and write, with cache invalidation after changes.",
+        "A table with sorting, pagination, a customer drawer for viewing, editing and creating, and forms validated with react-hook-form and Zod.",
+        "A filter sidebar (status, company, date range, phone, email) with one-click presets and saved filters.",
+        "Drag-and-drop row ordering (dnd-kit), bulk status changes and deletes, CSV export, and light and dark themes.",
+      ],
+      hard: [
+        {
+          title: "The URL is the state",
+          text: "Search, filters, sorting, page and page size all live in the URL (nuqs), so any view can be bookmarked, shared or reloaded exactly as it was.",
+        },
+        {
+          title: "Edits that feel instant",
+          text: "Updates are optimistic: the table changes straight away and rolls back if the request fails.",
+        },
+        {
+          title: "Bulk actions that report honestly",
+          text: "Bulk deletes and status changes run with Promise.allSettled, so a few failures don't stop the rest, and a toast sums up what worked.",
+        },
+      ],
+    },
+  },
+  {
+    id: "imageapp",
+    name: "ImageApp",
+    tagline: "Upload, reorder and manage your images, stored on S3.",
+    description:
+      "MERN and TypeScript image manager: bulk uploads to S3 with presigned URLs, drag-and-drop ordering that's saved, and edits and deletes that clean up S3 too.",
+    stack: ["React", "TypeScript", "Node.js", "MongoDB", "AWS S3", "Redis", "Nginx"],
+    repo: "https://github.com/nandalalm/Image-Management-App",
+    image: "/images/projects/imageapp.webp",
+    caseStudy: {
+      role: "Solo full-stack project",
+      status: "Code on GitHub",
+      brief:
+        "A personal image library: sign up, upload images in bulk with titles, put them in the order you want, and edit or delete them.",
+      built: [
+        "A React (Vite, TypeScript) frontend with Tailwind CSS and a Node.js and Express API on MongoDB Atlas.",
+        "Bulk uploads with titles, stored in S3 through presigned URLs.",
+        "Drag-and-drop reordering, with the new order saved.",
+        "Editing and deleting images, with the files removed from S3 as well.",
+        "OTP sign-up (Nodemailer, Redis), JWT authentication, password reset and profile photos; deployed on AWS behind an Nginx reverse proxy.",
+      ],
+      hard: [
+        {
+          title: "Files and records that stay in sync",
+          text: "Each image is a file in S3 and a record in MongoDB, so deleting or replacing one removes the S3 object too, leaving no orphaned files behind.",
+        },
+        {
+          title: "Uploads straight to S3",
+          text: "The browser uploads directly to S3 with presigned URLs, so large batches don't go through the API server.",
+        },
+        {
+          title: "Order that persists",
+          text: "Dragging an image to a new place saves the new order, so the library looks the same next time you open it.",
+        },
+      ],
+    },
+  },
+];
+
+/** The Playground: small things built for fun (compact cards, no case studies) */
+export type PlaygroundItem = {
+  id: string;
+  name: string;
+  /** One or two lines: what it is and why it exists */
+  blurb: string;
+  live?: string;
+  repo?: string;
+  image?: string;
+  stack: string[];
+};
+
+export const playground: PlaygroundItem[] = [
+  {
+    id: "tablet-showdown",
+    name: "Specs vs. Your Wallet",
+    blurb: "An animated, slightly cheeky comparison I made to help a friend pick a tablet under ₹33K. One HTML file, no build step.",
+    live: "https://nandalalm.github.io/Tab-Comparison-App/",
+    repo: "https://github.com/nandalalm/Tab-Comparison-App",
+    image: "/images/projects/tablet.webp",
+    stack: ["HTML", "CSS", "JavaScript", "Web Audio"],
+  },
+  {
+    id: "valentine",
+    name: "Be My Valentine",
+    blurb: "Made for a friend to ask his girlfriend: the No button runs away and the Yes button keeps growing. Installable, and works offline.",
+    live: "https://valentine-tap.vercel.app/",
+    repo: "https://github.com/nandalalm/Be-My-Valentine-App",
+    image: "/images/projects/valentine.webp",
+    stack: ["React", "Vite", "PWA"],
+  },
 ];
 
 /** Same groups as the resume. `icon` is a Simple Icons slug where one exists. */
+/** `icon`: a Simple Icons slug, or one of the plain icons in TechIcon.tsx ("api", "server", "rag") */
 export type StackItem = { name: string; icon?: string };
 
 export const stack: { group: string; items: StackItem[] }[] = [
@@ -280,7 +443,7 @@ export const stack: { group: string; items: StackItem[] }[] = [
     items: [
       { name: "Node.js", icon: "nodedotjs" },
       { name: "Express.js", icon: "express" },
-      { name: "REST APIs" },
+      { name: "REST APIs", icon: "api" },
       { name: "JWT", icon: "jsonwebtokens" },
       { name: "Socket.IO", icon: "socketdotio" },
     ],
@@ -298,7 +461,7 @@ export const stack: { group: string; items: StackItem[] }[] = [
     group: "Cloud & DevOps",
     items: [
       { name: "Docker", icon: "docker" },
-      { name: "AWS EC2" },
+      { name: "AWS EC2", icon: "server" },
       { name: "Google Cloud", icon: "googlecloud" },
       { name: "Cloudflare Pages", icon: "cloudflarepages" },
       { name: "GitHub Actions", icon: "githubactions" },
@@ -309,7 +472,7 @@ export const stack: { group: string; items: StackItem[] }[] = [
     group: "AI & Integrations",
     items: [
       { name: "Gemini API", icon: "googlegemini" },
-      { name: "RAG" },
+      { name: "RAG", icon: "rag" },
       { name: "Stripe", icon: "stripe" },
       { name: "Razorpay", icon: "razorpay" },
       { name: "Google Maps", icon: "googlemaps" },
