@@ -46,12 +46,23 @@
   --font-sans: var(--font-body);
   --font-pixel: var(--font-pixel-face);
   --font-mono: var(--font-code);
+  --font-display: var(--font-display-face);
 }
 
 html {
   background: var(--bg);
   scroll-behavior: smooth;
   scroll-padding-top: 5rem;
+}
+
+/* Above a 1536px-wide window (a typical laptop: 1920px at 125% display scaling),
+   everything grows with the screen (text, spacing, the column, the banner: all
+   sized in rem), so a big monitor shows the page as a laptop does, only larger,
+   instead of a small column in a sea of space */
+@media (min-width: 1537px) {
+  html {
+    font-size: calc(100vw / 1536 * 16);
+  }
 }
 
 body {
@@ -65,10 +76,10 @@ body {
   color: var(--accent-ink);
 }
 
-/* The page column */
+/* The page column: about 900px of content on a laptop */
 .column {
   width: 100%;
-  max-width: 48rem;
+  max-width: 57.5rem;
   margin-inline: auto;
   padding-inline: 1.25rem;
 }
@@ -253,54 +264,7 @@ body {
   opacity: calc(1 - clamp(0, (var(--day) - 0.3) / 0.45, 1));
 }
 
-/*
- * First-load intro (intro-script.ts): the page drawn like a manga page. Until the
- * intro takes over, a plain veil in the page colour keeps the page from
- * flashing (html.intro is set before paint by the layout's script).
- */
-html.intro body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: var(--bg);
-}
-.sheet {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  pointer-events: none;
-}
-.sheet svg {
-  display: block;
-}
-.sheet-veil {
-  fill: var(--bg);
-}
-.sheet-ink {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 1;
-  stroke-dasharray: 1;
-  stroke-linejoin: round;
-}
-.sheet-ink.part {
-  stroke-width: 0.6;
-  opacity: 0.45;
-}
-.sheet-hatch-line {
-  stroke: var(--ink);
-  stroke-width: 0.6;
-  opacity: 0.22;
-}
-/* the sketch stage: the real page in monochrome pencil, easing back to colour */
-html:has(.sheet) body > :not(.sheet) {
-  transition: filter 0.7s ease;
-}
-html.sketching body > :not(.sheet) {
-  filter: grayscale(1) contrast(1.25) brightness(1.06);
-  transition: none;
-}
+/* First-load intro: its styles are inline in the layout (introStyle in intro-script.ts) */
 
 /*
  * Street life on the banner (components/street). Night-only and day-only
@@ -313,7 +277,10 @@ html.sketching body > :not(.sheet) {
   opacity: clamp(0, (var(--day) - 0.3) / 0.45, 1);
 }
 .street-life[data-paused] *,
-.street-life[data-paused] {
+.street-life[data-paused],
+.street-life[data-waiting] *,
+.street-life[data-waiting] {
+  /* off screen, or the first-load intro is still playing */
   animation-play-state: paused !important;
 }
 
@@ -500,7 +467,9 @@ html.sketching body > :not(.sheet) {
 .person[data-pose="sit"] .pp-sit,
 .person[data-pose="walk"] .pp-walk,
 .girl[data-pose="ride"] .gp-ride,
-.girl[data-pose="stop"] .gp-stop,
+.girl[data-pose="foot"] .gp-foot,
+.girl[data-pose="leg-over"] .gp-leg-over,
+.girl[data-pose="beside"] .gp-beside,
 .girl[data-pose="off"] .gp-off,
 .girl[data-can] .bike-can,
 .walker[data-pose="walk"] .wk-walk,
@@ -510,7 +479,6 @@ html.sketching body > :not(.sheet) {
 .walker[data-pose="reach"] .wk-reach,
 .walker[data-pose="reach-low"] .wk-reach-low,
 .walker[data-pose="bend"] .wk-bend,
-.walker[data-pose="sip"] .wk-sip,
 .walker[data-pose="wave-a"] .wk-wave-a,
 .walker[data-pose="wave-b"] .wk-wave-b {
   display: inline;
@@ -518,16 +486,16 @@ html.sketching body > :not(.sheet) {
 /* pedalling: four crank positions in turn (legs and spokes together) */
 .gp-ride {
   opacity: 0;
-  animation: pedal 0.5s steps(1, end) infinite;
+  animation: pedal 0.64s steps(1, end) infinite;
 }
 .pedal-1 {
-  animation-delay: -0.375s;
+  animation-delay: -0.48s;
 }
 .pedal-2 {
-  animation-delay: -0.25s;
+  animation-delay: -0.32s;
 }
 .pedal-3 {
-  animation-delay: -0.125s;
+  animation-delay: -0.16s;
 }
 @keyframes pedal {
   0% {
@@ -556,6 +524,150 @@ html.sketching body > :not(.sheet) {
   75% {
     transform: translateY(-3px);
   }
+}
+
+/* a day/night switch cutting a round short: its people fade away while the rest
+   of it is wound up out of sight, then the new round's fade in */
+.street-life[data-skipping] :is(.train, .cat-path, .worker, .scooter, .girl, .walker, .person, .can) {
+  transition: opacity 1.2s ease-in-out;
+}
+.street-life[data-returning] :is(.train, .cat-path, .worker, .scooter, .girl, .walker, .person, .can) {
+  transition: opacity 1s ease-in-out;
+}
+.street-life[data-skipping] :is(.train, .cat-path, .worker, .scooter, .girl, .walker, .person, .can) {
+  opacity: 0 !important;
+}
+
+/* scrolling down, what comes up from the bottom of the screen starts frosted
+   (blurred, faded, a little low) and clears as it scrolls in. Browsers without
+   scroll-driven animations just show it */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .glass-in {
+      animation: glass-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0px entry 110px;
+    }
+  }
+}
+@keyframes glass-in {
+  from {
+    filter: blur(8px);
+    opacity: 0.3;
+    transform: translateY(16px);
+  }
+  to {
+    filter: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* stack logos in brand colour: a little brighter at night, so the darker ones (Redux, PostgreSQL) still read */
+html[data-theme="dark"] .brand-logo {
+  filter: brightness(1.35) saturate(1.1);
+}
+
+/* night: the office worker (one pose at a time), the owl (one frame) */
+.worker .wk2,
+.owl-f {
+  display: none;
+}
+.worker[data-pose="walk"] .wk2-walk,
+.worker[data-pose="coffee"] .wk2-coffee,
+.worker[data-pose="stand"] .wk2-stand,
+.worker[data-pose="reach"] .wk2-reach,
+.worker[data-pose="bend"] .wk2-bend,
+.worker[data-pose="coffee-stand"] .wk2-coffee-stand,
+.owl[data-frame="perch"] .owl-f-perch,
+.owl[data-frame="blink"] .owl-f-blink,
+.owl[data-frame="hoot"] .owl-f-hoot,
+.owl[data-frame="turn"] .owl-f-turn,
+.owl[data-frame="look-l"] .owl-f-look-l,
+.owl[data-frame="look-r"] .owl-f-look-r,
+.owl:is([data-frame="fly"], [data-frame="flap"]) .owl-f-fly-up,
+.owl:is([data-frame="fly"], [data-frame="flap"]) .owl-f-fly-down {
+  display: inline;
+}
+/* flying: wings up and down in turn */
+.owl:is([data-frame="fly"], [data-frame="flap"]) .owl-f-fly-up,
+.owl:is([data-frame="fly"], [data-frame="flap"]) .owl-f-fly-down {
+  animation: owl-flap 0.34s steps(1, end) infinite;
+}
+.owl:is([data-frame="fly"], [data-frame="flap"]) .owl-f-fly-down {
+  animation-delay: -0.17s;
+}
+@keyframes owl-flap {
+  0% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+.scooter:not([data-pose="ride"]):not([data-pose="stop"]) .hit {
+  pointer-events: none;
+}
+/* his walk: four steps in turn */
+.step4 {
+  opacity: 0;
+  animation: step4 0.64s steps(1, end) infinite;
+}
+.step4-1 {
+  animation-delay: -0.48s;
+}
+.step4-2 {
+  animation-delay: -0.32s;
+}
+.step4-3 {
+  animation-delay: -0.16s;
+}
+@keyframes step4 {
+  0% {
+    opacity: 1;
+  }
+  25%,
+  100% {
+    opacity: 0;
+  }
+}
+/* his scooter: wheels turning while he rides; the headlight on unless parked */
+.scooter .sc-f,
+.scooter .sc-rider,
+.scooter .sc-beam {
+  display: none;
+}
+.scooter[data-pose="ride"] .sc-f,
+.scooter[data-pose="ride"] .sc-rider-ride,
+.scooter[data-pose="ride"] .sc-beam,
+.scooter[data-pose="stop"] .sc-f0,
+.scooter[data-pose="stop"] .sc-rider-stop,
+.scooter[data-pose="stop"] .sc-beam,
+.scooter[data-pose="park"] .sc-f0 {
+  display: inline;
+}
+.scooter[data-pose="ride"] .sc-f {
+  opacity: 0;
+  animation: wheel-turn 0.33s steps(1, end) infinite;
+}
+.scooter[data-pose="ride"] .sc-f1 {
+  animation-delay: -0.22s;
+}
+.scooter[data-pose="ride"] .sc-f2 {
+  animation-delay: -0.11s;
+}
+@keyframes wheel-turn {
+  0% {
+    opacity: 1;
+  }
+  33.33%,
+  100% {
+    opacity: 0;
+  }
+}
+html[data-theme="light"] .street-life .night-only .hit {
+  pointer-events: none;
 }
 
 /*
@@ -664,7 +776,7 @@ html[data-theme="dark"] .street-life .day-only .hit,
   stroke-width: 4;
 }
 
-/* the cat: walks in, sits a while, walks on, then is gone for a bit */
+/* the cat: the story in StreetLife.tsx moves it and picks its pose (data-cat on the street) */
 .cat {
   cursor: pointer;
   filter: brightness(calc(0.85 + var(--day) * 0.15));
@@ -674,88 +786,17 @@ html[data-theme="dark"] .street-life .day-only .hit,
   stroke: var(--accent);
   stroke-width: 4;
 }
-.cat-path {
-  transform: translateX(-90px);
-  animation: cat-path 90s linear 2s infinite;
-}
-@keyframes cat-path {
-  0% {
-    transform: translateX(-90px);
-  }
-  10% {
-    transform: translateX(700px);
-  }
-  30% {
-    transform: translateX(700px);
-  }
-  35% {
-    transform: translateX(1150px);
-  }
-  55% {
-    transform: translateX(1150px);
-  }
-  72%,
-  100% {
-    transform: translateX(2080px);
-  }
-}
-.cat-walk {
-  animation: cat-walk 90s steps(1, end) 2s infinite;
-}
-.cat-stop {
-  opacity: 0;
-}
-.cat-stop-1 {
-  animation: cat-stop-1 90s steps(1, end) 2s infinite;
-}
-.cat-stop-2 {
-  animation: cat-stop-2 90s steps(1, end) 2s infinite;
-}
-@keyframes cat-walk {
-  0% {
-    opacity: 1;
-  }
-  10% {
-    opacity: 0;
-  }
-  30% {
-    opacity: 1;
-  }
-  35% {
-    opacity: 0;
-  }
-  55% {
-    opacity: 1;
-  }
-}
-@keyframes cat-stop-1 {
-  0% {
-    opacity: 0;
-  }
-  10% {
-    opacity: 1;
-  }
-  30% {
-    opacity: 0;
-  }
-}
-@keyframes cat-stop-2 {
-  0% {
-    opacity: 0;
-  }
-  35% {
-    opacity: 1;
-  }
-  55% {
-    opacity: 0;
-  }
-}
-/* which stop is the nap: swaps every visit */
-.street-life[data-cat-order="nap-first"] .cat-stop-1 .cat-pose-sit,
-.street-life[data-cat-order="nap-first"] .cat-stop-2 .cat-pose-sleep,
-.street-life[data-cat-order="sit-first"] .cat-stop-1 .cat-pose-sleep,
-.street-life[data-cat-order="sit-first"] .cat-stop-2 .cat-pose-sit {
+.cat-pose,
+.cat-happy {
   display: none;
+}
+.street-life[data-cat="walk"] .cat-pose-walk,
+.street-life[data-cat="sit"] .cat-pose-sit,
+.street-life[data-cat="half"] .cat-pose-half,
+.street-life[data-cat="crouch"] .cat-pose-crouch,
+.street-life[data-cat="loaf"] .cat-pose-loaf,
+.street-life[data-cat="sleep"] .cat-pose-sleep {
+  display: inline;
 }
 .cat-breathe {
   transform-box: fill-box;
@@ -828,21 +869,12 @@ html[data-theme="dark"] .street-life .day-only .hit,
     opacity: 1;
   }
 }
-.cat-happy {
-  opacity: 0;
-}
 /* petted: the cat stops, sits with happy eyes, and a heart floats up */
-.street-life[data-pet] .cat-path,
-.street-life[data-pet] .cat-walk,
-.street-life[data-pet] .cat-stop {
-  animation-play-state: paused;
-}
-.street-life[data-pet] .cat-walk,
-.street-life[data-pet] .cat-stop {
-  opacity: 0 !important;
+.street-life[data-pet] .cat-pose {
+  display: none !important;
 }
 .street-life[data-pet] .cat-happy {
-  opacity: 1;
+  display: inline;
 }
 .cat-heart {
   animation: heart-pop 1.6s ease-out forwards;
@@ -859,6 +891,40 @@ html[data-theme="dark"] .street-life .day-only .hit,
   100% {
     opacity: 0;
     transform: translateY(-26px);
+  }
+}
+
+/* the sound button, until the visitor turns sound on or off: a soft pulse and a small label */
+.street-sound-hint {
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 50%;
+  translate: 0 -50%;
+  white-space: nowrap;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.38);
+  color: rgb(255 255 255 / 0.9);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+.street-sound[data-hint] .street-sound-hint {
+  opacity: 1;
+}
+.street-sound[data-hint] {
+  animation: sound-pulse 2.4s ease-in-out infinite;
+}
+@keyframes sound-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(255 255 255 / 0.35);
+  }
+  60% {
+    box-shadow: 0 0 0 9px rgb(255 255 255 / 0);
   }
 }
 

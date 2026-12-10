@@ -8,7 +8,7 @@ import { TIMELAPSE_MS } from "./street/stars";
 type Theme = "dark" | "light";
 
 // The theme lives on <html data-theme>, set before paint by the script in the layout
-const read = (): Theme => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
+const read = (): Theme => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 const listeners = new Set<() => void>();
 const subscribe = (cb: () => void) => {
   listeners.add(cb);
@@ -37,7 +37,7 @@ export function setTheme(theme: Theme) {
  *    half-way); an extra click shows a small note under the button instead
  */
 export default function ThemeToggle() {
-  const theme = useSyncExternalStore(subscribe, read, () => "dark" as Theme);
+  const theme = useSyncExternalStore(subscribe, read, () => "light" as Theme);
   const next = theme === "dark" ? "light" : "dark";
   const lock = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -101,6 +101,7 @@ export default function ThemeToggle() {
       <button
         type="button"
         onClick={toggle}
+        data-click-sound
         aria-label={`Switch to ${next === "light" ? "day" : "night"} mode`}
         aria-disabled={busy || undefined}
         className="relative grid size-9 place-items-center rounded-full border border-line text-muted transition-colors hover:border-line-strong hover:text-ink"

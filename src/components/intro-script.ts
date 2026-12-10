@@ -13,10 +13,37 @@
  *   3. colour: the sketch eases into full colour and the lines fade away
  *
  * It runs only when the pre-paint script in the layout has added html.intro
- * (the home page, not with reduced motion). A click, key or scroll skips it.
+ * (on any page load or reload, not with reduced motion). A click, key or scroll skips it.
  * In development, window.__intro() replays it.
+ *
+ * On a first visit the site's stylesheet can arrive after this script runs,
+ * so the intro's own styles (introStyle) are printed inline in <head>, and it
+ * waits for the stylesheet before measuring and drawing the page.
+ *
+ * On a reload of a page that keeps its place (layout.tsx sets window.__restoreY),
+ * it scrolls back there first, so it draws what the visitor was looking at.
+ *
+ * When it's over it sets window.__introDone and fires "introend", which is the
+ * street's cue to start (StreetLife.tsx). Without an intro, __introDone is true
+ * from the start.
  */
+export const introStyle = `html.intro body::after{content:"";position:fixed;inset:0;z-index:60;background:#f5efe4}
+html[data-theme="dark"].intro body::after{background:#0a0d18}
+.sheet{position:fixed;inset:0;z-index:60;pointer-events:none}
+.sheet svg{display:block}
+.sheet-veil{fill:#f5efe4}
+html[data-theme="dark"] .sheet-veil{fill:#0a0d18}
+.sheet-ink{fill:none;stroke:#1e1a2b;stroke-width:1;stroke-dasharray:1;stroke-linejoin:round}
+html[data-theme="dark"] .sheet-ink{stroke:#e7e9f1}
+.sheet-ink.part{stroke-width:.6;opacity:.45}
+.sheet-hatch-line{stroke:#1e1a2b;stroke-width:.6;opacity:.22}
+html[data-theme="dark"] .sheet-hatch-line{stroke:#e7e9f1}
+html:has(.sheet) body>:not(.sheet){transition:filter .7s ease}
+html.sketching body>:not(.sheet){filter:grayscale(1) contrast(1.25) brightness(1.06);transition:none}`;
+
 export const introScript = `(function(){
+window.__introDone=!document.documentElement.classList.contains("intro");
+function finish(){window.__introDone=true;window.dispatchEvent(new Event("introend"));}
 var NS="http://www.w3.org/2000/svg";
 var T={outlineAt:150,outlineSpan:900,outlineDur:700,partsAt:750,partsSpan:900,partsDur:600,sketchAt:2050,openSpan:700,colourAt:3350,fadeAt:3900,end:4500};
 function el(tag,attrs,parent){var n=document.createElementNS(NS,tag);for(var k in attrs)n.setAttribute(k,String(attrs[k]));if(parent)parent.appendChild(n);return n;}
@@ -69,11 +96,19 @@ timers.push(setTimeout(function(){root.classList.remove("sketching")},T.colourAt
 var done=false,skips=["pointerdown","keydown","wheel","touchstart"];
 function end(quick){if(done)return;done=true;try{performance.mark("intro-end")}catch(e){}
   timers.forEach(clearTimeout);skips.forEach(function(e){window.removeEventListener(e,skip)});root.classList.remove("sketching");
-  if(quick){stage.animate([{opacity:1},{opacity:0}],{duration:160,fill:"forwards"}).finished.then(function(){stage.remove()})}else stage.remove();}
+  if(quick){stage.animate([{opacity:1},{opacity:0}],{duration:160,fill:"forwards"}).finished.then(function(){stage.remove()})}else stage.remove();
+  finish();}
 function skip(){end(true)}
 timers.push(setTimeout(function(){end(false)},T.end));
 skips.forEach(function(e){window.addEventListener(e,skip,{passive:true})});
 }
 if(location.hostname==="localhost")window.__intro=play;
-if(document.documentElement.classList.contains("intro")){try{play()}catch(e){document.documentElement.classList.remove("intro")}}
+// ready to measure once the site's stylesheet has arrived (its colours are defined) and the
+// whole page is in (a project page's content streams in a hidden holder, swapped into place a
+// moment after the header: wait until no holder is left); after 4 s regardless
+function styled(){return getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()!==""}
+function start(t0){if(!document.documentElement.classList.contains("intro"))return finish();
+  if((styled()&&document.readyState!=="loading"&&!document.querySelector("[hidden][id^=\x27S:\x27]"))||Date.now()-t0>4000){try{if(window.__restoreY)scrollTo(0,window.__restoreY);play()}catch(e){document.documentElement.classList.remove("intro");finish()}}
+  else setTimeout(function(){start(t0)},40);}
+if(document.documentElement.classList.contains("intro"))start(Date.now());
 })();`;
