@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { RotateCcw } from "./icons";
 import { useRef, useState } from "react";
 
 /**
@@ -103,7 +104,7 @@ export default function ScratchAvatar({ photo, avatar, name }: { photo: string; 
   const showTop = state === "photo";
 
   return (
-    <div className="relative z-10 -mt-12 w-fit sm:-mt-16">
+    <div className="group/avatar relative w-fit">
       <div
         ref={box}
         role="button"
@@ -116,16 +117,16 @@ export default function ScratchAvatar({ photo, avatar, name }: { photo: string; 
           if (state === "revealed") restore();
           else reveal();
         }}
-        className="relative size-24 overflow-hidden rounded-2xl border-4 border-bg bg-surface sm:size-32"
+        className="relative size-20 overflow-hidden rounded-2xl border border-line bg-surface shadow-sm sm:size-24"
       >
-        <Image src={photo} alt={`Photo of ${name}`} fill sizes="(min-width: 40rem) 8rem, 6rem" className="object-cover" />
+        <Image src={photo} alt={`Photo of ${name}`} fill sizes="(min-width: 40rem) 6rem, 5rem" className="object-cover" />
         <Image
           ref={topImg}
           src={avatar}
           alt={`Pixel-art avatar of ${name}`}
           fill
           preload
-          sizes="(min-width: 40rem) 8rem, 6rem"
+          sizes="(min-width: 40rem) 6rem, 5rem"
           className={`object-cover ${showTop ? "" : "invisible"}`}
         />
         <canvas
@@ -141,13 +142,28 @@ export default function ScratchAvatar({ photo, avatar, name }: { photo: string; 
         />
       </div>
 
-      <button
-        type="button"
-        onClick={state === "revealed" ? restore : reveal}
-        className="absolute -bottom-3 left-1/2 inline-flex min-h-6 -translate-x-1/2 items-center whitespace-nowrap rounded-full border border-line-strong bg-bg px-2.5 font-pixel text-[0.6875rem] text-muted transition-colors hover:text-ink"
-      >
-        {state === "revealed" ? "↺ avatar" : "scratch me"}
-      </button>
+      {state === "revealed" ? (
+        // back to the avatar: a small round icon in the top-right corner, shown on hover
+        // (always shown on touch screens, which have no hover, and when focused by keyboard)
+        <button
+          type="button"
+          onClick={restore}
+          aria-label="Show the pixel-art avatar again"
+          title="Back to the avatar"
+          className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full border border-white/15 bg-black/60 text-white/90 opacity-0 backdrop-blur-sm transition-opacity hover:bg-black/75 hover:text-white focus-visible:opacity-100 group-hover/avatar:opacity-100 [@media(hover:none)]:opacity-100"
+        >
+          <RotateCcw className="size-3.5" />
+        </button>
+      ) : (
+        // a small dark pill inside the picture, near the bottom edge (readable on the avatar and the photo)
+        <button
+          type="button"
+          onClick={reveal}
+          className="absolute bottom-1.5 left-1/2 inline-flex min-h-5 -translate-x-1/2 items-center whitespace-nowrap rounded-full border border-white/15 bg-black/60 px-2 font-pixel text-[0.625rem] text-white/90 backdrop-blur-sm transition-colors hover:bg-black/75 hover:text-white"
+        >
+          scratch me
+        </button>
+      )}
     </div>
   );
 }

@@ -25,6 +25,10 @@ function Line({ d, className }: { d: string; className?: string }) {
 }
 
 export const ArrowUpRight = (p: P) => <Line {...p} d="M7 17 17 7M8 7h9v9" />;
+export const Globe = (p: P) => (
+  <Line {...p} d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z" />
+);
+export const RotateCcw = (p: P) => <Line {...p} d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5" />;
 export const Mail = (p: P) => <Line {...p} d="M3 6h18v12H3zM3 7l9 6 9-6" />;
 export const FileText = (p: P) => <Line {...p} d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6" />;
 export const MapPin = (p: P) => (
