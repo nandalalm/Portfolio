@@ -1,6 +1,7 @@
 import Profile from "@/components/sections/Profile";
 import About from "@/components/sections/About";
 import Experience from "@/components/sections/Experience";
+import Education from "@/components/sections/Education";
 import Projects from "@/components/sections/Projects";
 import Stack from "@/components/sections/Stack";
 import GitHubActivity from "@/components/sections/GitHubActivity";
@@ -17,6 +18,7 @@ export default function Home() {
         <Projects />
         <Stack />
         <GitHubActivity />
+        <Education />
         <Contact />
       </main>
       <footer className="column border-t border-line py-8 text-xs text-muted">
