@@ -2,8 +2,10 @@
  * Street sounds. Most are synthesised with Web Audio: crickets at night, the
  * crossing bell, the train's horn and rumble, crows, and the hum of a lamp you
  * click. The daytime background, the vending machine (coin, then the can's
- * thud) and the cat use recordings from public/sounds. Created only when
- * someone turns sound on, so nothing loads or plays by default.
+ * thud), the cat, the old man's newspaper, the girl's bike bell and the
+ * student eating use
+ * recordings from public/sounds. Created only when someone turns sound on, so
+ * nothing loads or plays by default.
  */
 const SAMPLES = {
   day: "/sounds/day-ambient.mp3",
@@ -12,6 +14,9 @@ const SAMPLES = {
   catA: "/sounds/cat-a.mp3",
   catB: "/sounds/cat-b.mp3",
   catC: "/sounds/cat-c.mp3",
+  paper: "/sounds/paper-flip.mp3",
+  bell: "/sounds/bike-bell.mp3",
+  eat: "/sounds/eating.mp3",
 } as const;
 const VOLUME = 0.55;
 /** The day recording is very quiet (peaks around -40 dB), so it's boosted */
@@ -21,6 +26,12 @@ export class StreetSound {
   private ctx = new AudioContext();
   private master = this.ctx.createGain();
   private ambient = this.ctx.createGain();
+  /**
+   * Everything that isn't background (trains, the can, the engine, the owl…)
+   * goes out through here; a day/night switch swaps it for a new one, so
+   * whatever the old round had playing or lined up is cut off for good
+   */
+  private fx = this.ctx.createGain();
   /** The daytime loop runs all along once started, faded out at night */
   private dayGain = this.ctx.createGain();
   private dayLoop = false;
@@ -32,6 +43,7 @@ export class StreetSound {
   private samples = new Map<string, Promise<AudioBuffer | null>>();
   private catBag: string[] = [];
   private lastCat = "";
+  private paperUntil = 0;
 
   constructor() {
     this.master.gain.value = VOLUME;
@@ -39,6 +51,7 @@ export class StreetSound {
     Object.values(SAMPLES).forEach((url) => void this.sample(url));
     this.master.connect(this.ctx.destination);
     this.ambient.connect(this.master);
+    this.fx.connect(this.master);
     this.dayGain.gain.value = 0;
     this.dayGain.connect(this.ambient);
     // two seconds of white noise, reused by every noisy sound
@@ -49,13 +62,37 @@ export class StreetSound {
 
   /** Resume after a user gesture; suspend when the banner is off screen. */
   setActive(active: boolean) {
-    if (active) void this.ctx.resume();
-    else void this.ctx.suspend();
+    // already shut down (the page was left): nothing to pause or wake
+    if (this.ctx.state === "closed") return;
+    if (!active) {
+      this.ctx.suspend().catch(() => {});
+      return;
+    }
+    // A hush (the time-lapse) is timed on the audio clock, which stood still
+    // while suspended: if it should have ended by now, end it, so the street is
+    // heard straight away when it scrolls back into view
+    if (this.hushUntil && performance.now() > this.hushUntil && !this.held) {
+      this.hushUntil = 0;
+      const g = this.master.gain;
+      const t = this.ctx.currentTime;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(g.value, t);
+      g.linearRampToValueAtTime(VOLUME, t + 0.3);
+    }
+    this.ctx.resume().catch(() => {});
   }
+  /** When the current hush ends, in page time (0: none) */
+  private hushUntil = 0;
+  /** Held silent (while a day/night switch fast-forwards the street) */
+  private held = false;
 
   /** Sounds made while paused would pile up and all play on resume, so skip them. */
   private get running() {
     return this.ctx.state === "running";
+  }
+  /** Running, and not held silent by a day/night switch */
+  private get audible() {
+    return this.running && !this.held;
   }
 
   private sample(url: string) {
@@ -71,19 +108,21 @@ export class StreetSound {
   }
 
   private async play(url: string, vol = 1, delay = 0) {
-    if (!this.running) return;
+    if (!this.audible) return;
     const buf = await this.sample(url);
-    if (!buf || !this.running) return;
+    if (!buf || !this.audible) return;
     const src = this.ctx.createBufferSource();
     const g = this.ctx.createGain();
     src.buffer = buf;
     g.gain.value = vol;
-    src.connect(g).connect(this.master);
+    src.connect(g).connect(this.fx);
     src.start(this.ctx.currentTime + delay);
   }
 
   /** Silence everything for a while (the day/night time-lapse), then fade back in */
   hush(ms: number) {
+    this.hushUntil = performance.now() + ms;
+    if (this.held) return; // already silent, until release()
     const g = this.master.gain;
     const t = this.ctx.currentTime;
     g.cancelScheduledValues(t);
@@ -91,6 +130,32 @@ export class StreetSound {
     g.linearRampToValueAtTime(0, t + 0.15);
     g.setValueAtTime(0, t + ms / 1000);
     g.linearRampToValueAtTime(VOLUME, t + ms / 1000 + 0.6);
+  }
+
+  /** Silent until release(): nothing from the round being fast-forwarded is heard */
+  hold() {
+    this.held = true;
+    // cut off whatever the old round has playing or lined up (an engine, a can…)
+    this.fx.disconnect();
+    this.fx = this.ctx.createGain();
+    this.fx.connect(this.master);
+    const g = this.master.gain;
+    const t = this.ctx.currentTime;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(0, t + 0.15);
+  }
+
+  /** The new mode's round is starting: its sounds fade back in */
+  release() {
+    if (!this.held) return;
+    this.held = false;
+    this.hushUntil = 0;
+    const g = this.master.gain;
+    const t = this.ctx.currentTime;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(VOLUME, t + 0.6);
   }
 
   setNight(night: boolean) {
@@ -154,7 +219,7 @@ export class StreetSound {
     clearInterval(this.bellTimer);
     if (!on) return;
     const strike = () => {
-      if (!this.running) return;
+      if (!this.audible) return;
       const t = this.ctx.currentTime;
       for (const [freq, vol] of [
         [740, 0.07],
@@ -166,7 +231,7 @@ export class StreetSound {
         o.frequency.value = freq;
         g.gain.setValueAtTime(vol, t);
         g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
-        o.connect(g).connect(this.master);
+        o.connect(g).connect(this.fx);
         o.start(t);
         o.stop(t + 0.35);
       }
@@ -175,17 +240,17 @@ export class StreetSound {
     this.bellTimer = window.setInterval(strike, 450);
   }
 
-  /** The train's horn: once as it pulls in, twice ("honk-honk") as it leaves */
+  /** The train's horn: one long blast as it pulls in, the same blast twice as it leaves */
   horn(times = 1) {
-    if (!this.running) return;
+    if (!this.audible) return;
     const start = this.ctx.currentTime;
     const lp = this.ctx.createBiquadFilter();
     lp.type = "lowpass";
     lp.frequency.value = 1400;
-    lp.connect(this.master);
-    const len = times > 1 ? 0.32 : 0.6;
+    lp.connect(this.fx);
+    const len = 0.6;
     for (let n = 0; n < times; n++) {
-      const t = start + n * (len + 0.16);
+      const t = start + n * (len + 0.4);
       for (const freq of [349, 440]) {
         const o = this.ctx.createOscillator();
         const g = this.ctx.createGain();
@@ -204,7 +269,7 @@ export class StreetSound {
 
   /** Low rumble plus the "ta-tan, ta-tan" of the rail joints, for `seconds`. */
   rumble(seconds: number, beatEvery = 0.55) {
-    if (!this.running) return;
+    if (!this.audible) return;
     const t = this.ctx.currentTime;
     // the day sounds or crickets quieten while the train goes by
     this.duck(seconds * 1000 - 1200, 0.4, 1);
@@ -219,7 +284,7 @@ export class StreetSound {
     g.gain.linearRampToValueAtTime(0.35, t + 1.2);
     g.gain.setValueAtTime(0.35, t + seconds - 1.5);
     g.gain.linearRampToValueAtTime(0, t + seconds);
-    src.connect(lp).connect(g).connect(this.master);
+    src.connect(lp).connect(g).connect(this.fx);
     src.start(t);
     src.stop(t + seconds);
     for (let at = 0.6; at < seconds - 0.8; at += beatEvery * 2) {
@@ -235,7 +300,7 @@ export class StreetSound {
   }
 
   /** A short burst of the shared noise through a filter (rustles, hisses, ticks) */
-  private burst(at: number, dur: number, vol: number, type: BiquadFilterType, freq: number, q = 1, out: AudioNode = this.master) {
+  private burst(at: number, dur: number, vol: number, type: BiquadFilterType, freq: number, q = 1, out: AudioNode = this.fx) {
     const src = this.ctx.createBufferSource();
     src.buffer = this.noise;
     const f = this.ctx.createBiquadFilter();
@@ -250,59 +315,119 @@ export class StreetSound {
     src.stop(at + dur + 0.02);
   }
 
-  /** A bright bell tone that rings on for a moment */
-  private chime(at: number, freq: number, vol: number, ring: number) {
-    const o = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    o.frequency.value = freq;
-    g.gain.setValueAtTime(0, at);
-    g.gain.linearRampToValueAtTime(vol, at + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + ring);
-    o.connect(g).connect(this.master);
-    o.start(at);
-    o.stop(at + ring + 0.02);
-  }
-
   /** The girl's bicycle bell: "ring-ring" */
   bikeBell() {
-    if (!this.running) return;
+    void this.play(SAMPLES.bell, 0.35);
+  }
+
+  /**
+   * The scooter's engine for `seconds`: a two-stroke "putt-putt" with a little
+   * whine under it, fading in, and fading out over the last `fadeOut` seconds
+   * (as it brakes, say). The background dips so it's heard.
+   */
+  putter(seconds: number, fadeOut = Math.min(0.7, seconds / 3)) {
+    if (!this.audible) return;
     const t = this.ctx.currentTime;
-    for (const at of [t, t + 0.17]) {
-      this.chime(at, 2350, 0.05, 0.5);
-      this.chime(at, 3540, 0.022, 0.35);
-      this.chime(at, 5150, 0.01, 0.2);
+    const end = t + seconds;
+    const bus = this.ctx.createGain();
+    bus.connect(this.fx);
+    const fade = Math.min(0.7, seconds / 3);
+    bus.gain.setValueAtTime(0, t);
+    bus.gain.linearRampToValueAtTime(1, t + fade);
+    bus.gain.setValueAtTime(1, end - fadeOut);
+    bus.gain.linearRampToValueAtTime(0, end);
+    for (let at = 0; at < seconds; at += 0.075) this.burst(t + at, 0.045, 0.2, "bandpass", 620, 1.4, bus);
+    const o = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    o.type = "sawtooth";
+    o.frequency.setValueAtTime(95, t);
+    o.frequency.linearRampToValueAtTime(120, end - fadeOut);
+    o.frequency.linearRampToValueAtTime(85, end); // the revs dropping as it fades
+    lp.type = "lowpass";
+    lp.frequency.value = 900;
+    g.gain.value = 0.03;
+    o.connect(lp).connect(g).connect(bus);
+    o.start(t);
+    o.stop(end + 0.05);
+    this.duck(seconds * 1000, 0.35, 0.3);
+  }
+
+  /** The scooter's horn: a short, light "meep-meep" */
+  scooterHorn() {
+    if (!this.audible) return;
+    this.duck(900, 0.3);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 1800;
+    lp.connect(this.fx);
+    const t0 = this.ctx.currentTime;
+    for (const at of [0, 0.21]) {
+      const t = t0 + at;
+      for (const freq of [466, 554]) {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = "square";
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.035, t + 0.015);
+        g.gain.setValueAtTime(0.035, t + 0.12);
+        g.gain.linearRampToValueAtTime(0, t + 0.14);
+        o.connect(g).connect(lp);
+        o.start(t);
+        o.stop(t + 0.16);
+      }
     }
   }
 
-  /** Opening a can: a click, then a short hiss */
-  canOpen() {
-    if (!this.running) return;
+  /** The owl: two soft, low "hoo"s */
+  hoot() {
+    if (!this.audible) return;
+    this.duck(1200, 0.3);
     const t = this.ctx.currentTime;
-    this.burst(t, 0.02, 0.25, "highpass", 3000);
-    this.burst(t + 0.015, 0.4, 0.09, "bandpass", 5200, 0.7);
+    for (const [at, len, f] of [
+      [0, 0.32, 392],
+      [0.42, 0.55, 370],
+    ]) {
+      const o = this.ctx.createOscillator();
+      const vib = this.ctx.createOscillator();
+      const vibDepth = this.ctx.createGain();
+      const g = this.ctx.createGain();
+      const lp = this.ctx.createBiquadFilter();
+      o.type = "sine";
+      o.frequency.setValueAtTime(f, t + at);
+      o.frequency.linearRampToValueAtTime(f * 0.94, t + at + len);
+      vib.frequency.value = 6;
+      vibDepth.gain.value = 4;
+      vib.connect(vibDepth).connect(o.frequency);
+      lp.type = "lowpass";
+      lp.frequency.value = 900;
+      g.gain.setValueAtTime(0, t + at);
+      g.gain.linearRampToValueAtTime(0.08, t + at + 0.06);
+      g.gain.setValueAtTime(0.08, t + at + len - 0.12);
+      g.gain.linearRampToValueAtTime(0, t + at + len);
+      o.connect(lp).connect(g).connect(this.fx);
+      o.start(t + at);
+      vib.start(t + at);
+      o.stop(t + at + len + 0.02);
+      vib.stop(t + at + len + 0.02);
+    }
   }
 
-  /** The student's phone: two soft notes, like a message arriving */
-  ding() {
-    if (!this.running) return;
-    const t = this.ctx.currentTime;
-    this.chime(t, 1319, 0.05, 0.25);
-    this.chime(t + 0.12, 1760, 0.05, 0.45);
+  /** The student biting into his onigiri (a recording) */
+  bite() {
+    void this.play(SAMPLES.eat, 0.5);
   }
 
-  /** The old man lowering his newspaper: a few dry rustles */
-  rustle() {
-    if (!this.running) return;
-    const t = this.ctx.currentTime;
-    for (const at of [0, 0.08, 0.17, 0.27]) this.burst(t + at, 0.05 + Math.random() * 0.04, 0.07, "bandpass", 2200 + Math.random() * 1500, 0.8);
-  }
-
-  /** Music leaking from the student's earphones: a faint, tinny tick on each beat */
-  earTick(accent: boolean) {
-    if (!this.running) return;
-    const t = this.ctx.currentTime;
-    this.burst(t, 0.03, accent ? 0.03 : 0.018, "highpass", 7500, 1, this.ambient);
-    if (accent) this.burst(t, 0.07, 0.03, "bandpass", 1100, 4, this.ambient);
+  /**
+   * The old man's newspaper (a page turn, or the paper lowered or folded): a
+   * recording, played to the end before it can play again
+   */
+  paper() {
+    const now = this.ctx.currentTime;
+    if (!this.audible || now < this.paperUntil) return;
+    this.paperUntil = now + 1.3;
+    void this.play(SAMPLES.paper, 3);
   }
 
   /**
@@ -334,7 +459,7 @@ export class StreetSound {
 
   /** Clicking a lamp: a low mains hum that dips and comes back */
   lampHum() {
-    if (!this.running) return;
+    if (!this.audible) return;
     const t = this.ctx.currentTime;
     const o = this.ctx.createOscillator();
     const o2 = this.ctx.createOscillator();
@@ -353,7 +478,7 @@ export class StreetSound {
     g.gain.linearRampToValueAtTime(0, t + 0.75);
     o.connect(f);
     o2.connect(f);
-    f.connect(g).connect(this.master);
+    f.connect(g).connect(this.fx);
     o.start(t);
     o2.start(t);
     o.stop(t + 0.8);
@@ -362,14 +487,14 @@ export class StreetSound {
 
   /** A crow you clicked: wing beats and a hoarse caw */
   crow() {
-    if (!this.running) return;
+    if (!this.audible) return;
     this.wings();
     this.caw(this.ctx.currentTime + 0.12, 0.09);
   }
 
   /** Crows taking off on their own (the train): just soft wing beats */
   wings(vol = 0.14) {
-    if (!this.running) return;
+    if (!this.audible) return;
     let at = this.ctx.currentTime;
     for (let n = 0; n < 7; n++) {
       const src = this.ctx.createBufferSource();
@@ -381,7 +506,7 @@ export class StreetSound {
       g.gain.setValueAtTime(0, at);
       g.gain.linearRampToValueAtTime(vol * (1 - n / 9), at + 0.03);
       g.gain.exponentialRampToValueAtTime(0.0001, at + 0.11);
-      src.connect(lp).connect(g).connect(this.master);
+      src.connect(lp).connect(g).connect(this.fx);
       src.start(at, Math.random());
       src.stop(at + 0.12);
       at += 0.13 - n * 0.006;
@@ -390,7 +515,7 @@ export class StreetSound {
 
   /** One caw; quiet and muffled when distant (the crows coming in at sunrise) */
   caw(at = this.ctx.currentTime, vol = 0.09, distant = false) {
-    if (!this.running) return;
+    if (!this.audible) return;
     const o = this.ctx.createOscillator();
     const lfo = this.ctx.createOscillator();
     const lfoDepth = this.ctx.createGain();
@@ -409,7 +534,7 @@ export class StreetSound {
     g.gain.linearRampToValueAtTime(vol, at + 0.03);
     g.gain.setValueAtTime(vol, at + 0.2);
     g.gain.exponentialRampToValueAtTime(0.0001, at + 0.33);
-    o.connect(band).connect(g).connect(this.master);
+    o.connect(band).connect(g).connect(this.fx);
     o.start(at);
     lfo.start(at);
     o.stop(at + 0.35);
@@ -424,14 +549,15 @@ export class StreetSound {
     o.frequency.exponentialRampToValueAtTime(55, at + 0.12);
     g.gain.setValueAtTime(vol, at);
     g.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
-    o.connect(g).connect(this.master);
+    o.connect(g).connect(this.fx);
     o.start(at);
     o.stop(at + 0.18);
   }
 
+  /** Shut down for good (safe to call more than once) */
   close() {
     clearInterval(this.bellTimer);
     clearTimeout(this.ambientTimer);
-    void this.ctx.close();
+    if (this.ctx.state !== "closed") this.ctx.close().catch(() => {});
   }
 }

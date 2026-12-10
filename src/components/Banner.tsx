@@ -77,7 +77,7 @@ export default function Banner() {
         fill
         loading="eager"
         fetchPriority="low"
-        sizes="(min-width: 48rem) 45.5rem, 100vw"
+        sizes="(min-width: 48rem) 55rem, 100vw"
         className="banner-sky-day object-cover"
       />
 
@@ -102,7 +102,7 @@ export default function Banner() {
         fill
         preload
         fetchPriority="high"
-        sizes="(min-width: 48rem) 45.5rem, 100vw"
+        sizes="(min-width: 48rem) 55rem, 100vw"
         className="banner-street-night object-cover"
       />
       <Image
@@ -111,7 +111,7 @@ export default function Banner() {
         fill
         loading="eager"
         fetchPriority="low"
-        sizes="(min-width: 48rem) 45.5rem, 100vw"
+        sizes="(min-width: 48rem) 55rem, 100vw"
         className="banner-street-day object-cover"
       />
 
