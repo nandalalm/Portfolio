@@ -159,7 +159,7 @@ export default function ScratchAvatar({ photo, avatar, name }: { photo: string; 
         <button
           type="button"
           onClick={reveal}
-          className="absolute bottom-1.5 left-1/2 inline-flex min-h-5 -translate-x-1/2 items-center whitespace-nowrap rounded-full border border-white/15 bg-black/60 px-2 font-pixel text-[0.625rem] text-white/90 backdrop-blur-sm transition-colors hover:bg-black/75 hover:text-white"
+          className="absolute bottom-1.5 left-1/2 inline-flex min-h-6 -translate-x-1/2 items-center whitespace-nowrap rounded-full border border-white/15 bg-black/60 px-2 font-pixel text-[0.625rem] text-white/90 backdrop-blur-sm transition-colors hover:bg-black/75 hover:text-white"
         >
           scratch me
         </button>

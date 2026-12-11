@@ -59,6 +59,8 @@ export default async function GitHubActivity() {
         {/* Squares stretch to fill the card; below ~9px they stop shrinking and the graph
             scrolls instead (rtl wrapper, so phones start at the latest weeks) */}
         <div className="mt-4 overflow-x-auto pb-1 [direction:rtl]" aria-hidden="true">
+          {/* Month labels on one row, then the days: the grid fills each week's column top to
+              bottom (Sunday to Saturday), so the squares need no positions of their own */}
           <div
             className="grid gap-[3px] [direction:ltr]"
             style={{
@@ -71,19 +73,14 @@ export default async function GitHubActivity() {
                 {m}
               </span>
             ))}
-            {Array.from({ length: 7 }, (_, day) =>
-              data.weeks.map((week, w) => {
-                const d = week[day];
-                return (
-                  <span
-                    key={`${w}-${day}`}
-                    title={d ? label(d) : undefined}
-                    className={`aspect-square w-full rounded-[2px] ${d ? LEVEL[d.level] : "bg-transparent"}`}
-                    style={{ gridColumn: w + 1, gridRow: day + 2 }}
-                  />
-                );
-              }),
-            )}
+            <div className="gh-days col-span-full grid grid-flow-col grid-cols-subgrid grid-rows-7 gap-[3px]">
+              {data.weeks.flatMap((week, w) =>
+                Array.from({ length: 7 }, (_, day) => {
+                  const d = week[day];
+                  return <span key={`${w}-${day}`} title={d ? label(d) : undefined} className={d ? LEVEL[d.level] : undefined} />;
+                }),
+              )}
+            </div>
           </div>
         </div>
 
