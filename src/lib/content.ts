@@ -13,7 +13,7 @@ export const site = {
   githubUser: "nandalalm",
   linkedin: "https://www.linkedin.com/in/nandalalm/",
   /** The resume PDF, in /public */
-  resumeUrl: "https://drive.google.com/file/d/1fs8A6y3qkFuJ3TmPiCXd2GXw0Bs7MqBc/view?usp=sharing" as string | null,
+  resumeUrl: "https://drive.google.com/file/d/1Q0kfmXAn1FaV-M0AssOXU9zLYM7UhI9Y/view?usp=sharing" as string | null,
 };
 
 /** REVIEW: three short lines in Nandalal's own voice */
