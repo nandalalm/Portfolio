@@ -2438,7 +2438,7 @@ export default function StreetLife() {
           </g>
         </g>
         <image
-          href="/images/street-fg-night.webp"
+          href="/images/street-fg-night-v2.webp"
           x={1290}
           y={436}
           width={693}
@@ -2446,7 +2446,7 @@ export default function StreetLife() {
           className="night-only"
         />
         <image
-          href="/images/street-fg-day-v2.webp"
+          href="/images/street-fg-day-v3.webp"
           x={1290}
           y={436}
           width={693}

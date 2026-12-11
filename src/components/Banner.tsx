@@ -4,7 +4,7 @@ import daySky from "../../public/images/day-sky-v2.webp";
 import dayStreet from "../../public/images/day-street-v2.webp";
 import nightStreet from "../../public/images/street-night.webp";
 import StarTrails from "./street/StarTrails";
-import StreetLife from "./street/StreetLife";
+import StreetLife from "./street/StreetLifeLazy";
 import { STARS } from "./street/stars";
 
 /**

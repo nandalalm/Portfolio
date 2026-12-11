@@ -25,9 +25,17 @@ export function outline(rows: string[], ch = "K"): string[] {
   );
 }
 
-/** Draws a sprite as SVG rects, merging runs of the same colour on a row. */
+/** Rounds to 2 decimals, to keep the path data short */
+const n2 = (v: number) => Math.round(v * 100) / 100;
+
+/**
+ * Draws a sprite as one SVG path per colour. Runs of the same colour on a row
+ * become one rectangle in that colour's path, so a whole figure is a handful
+ * of elements instead of hundreds (the banner has dozens of sprites and frames).
+ */
 export function Sprite({ rows, palette, px, x = 0, y = 0 }: { rows: string[]; palette: Palette; px: number; x?: number; y?: number }) {
-  const rects: React.ReactElement[] = [];
+  const paths = new Map<string, string>(); // fill -> path data, in order of first use
+  const h = n2(px + 0.4);
   rows.forEach((row, r) => {
     let c = 0;
     while (c < row.length) {
@@ -38,11 +46,18 @@ export function Sprite({ rows, palette, px, x = 0, y = 0 }: { rows: string[]; pa
       }
       let end = c + 1;
       while (row[end] === row[c]) end++;
-      rects.push(<rect key={`${r}-${c}`} x={x + c * px} y={y + r * px} width={(end - c) * px + 0.4} height={px + 0.4} fill={fill} />);
+      const w = n2((end - c) * px + 0.4);
+      paths.set(fill, (paths.get(fill) ?? "") + `M${n2(x + c * px)} ${n2(y + r * px)}h${w}v${h}h-${w}z`);
       c = end;
     }
   });
-  return <>{rects}</>;
+  return (
+    <>
+      {[...paths].map(([fill, d]) => (
+        <path key={fill} d={d} fill={fill} />
+      ))}
+    </>
+  );
 }
 
 /* ---------- ginger cat ---------- */
