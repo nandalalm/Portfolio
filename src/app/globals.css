@@ -51,7 +51,6 @@
 
 html {
   background: var(--bg);
-  scroll-behavior: smooth;
   scroll-padding-top: 5rem;
 }
 
@@ -561,6 +560,15 @@ body {
     opacity: 1;
     transform: none;
   }
+}
+
+/* the street's characters stay hidden until the picture under them has loaded
+   (StreetLife.tsx marks the banner ready), then fade in */
+.banner .street-life {
+  transition: opacity 0.6s ease;
+}
+.banner:not([data-ready]) .street-life {
+  opacity: 0;
 }
 
 /* stack logos in brand colour: a little brighter at night, so the darker ones (Redux, PostgreSQL) still read */

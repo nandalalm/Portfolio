@@ -1,4 +1,8 @@
 import Image from "next/image";
+// imported (not given as paths) so Next makes a tiny blurred preview of each, shown at once
+import daySky from "../../public/images/day-sky-v2.webp";
+import dayStreet from "../../public/images/day-street-v2.webp";
+import nightStreet from "../../public/images/street-night.webp";
 import StarTrails from "./street/StarTrails";
 import StreetLife from "./street/StreetLife";
 import { STARS } from "./street/stars";
@@ -19,8 +23,12 @@ import { STARS } from "./street/stars";
  * so the sun rises from behind the mountains to where the painted one was.
  *
  * The street images go through Next's image optimiser, so phones get a
- * ~640px version instead of the 1983px original. The day street (only needed
- * once someone switches theme) loads at low priority.
+ * ~640px version instead of the 1983px original. Day is the default, so the
+ * day layers load first; the night street (needed once someone switches theme,
+ * or for visitors who picked night) loads at low priority. Each shows a tiny
+ * blurred preview straight away, which sharpens as the picture arrives, and the
+ * characters stay hidden until the street under them is in (StreetLife.tsx), so
+ * a slow connection never shows them over an empty sky.
  */
 
 /** A pixel circle as SVG rects. `shade` marks pixels drawn darker (moon craters, sun rim). */
@@ -72,11 +80,12 @@ export default function Banner() {
 
       {/* by day: the sky and clouds of the day picture (its painted sun removed), behind the sun */}
       <Image
-        src="/images/day-sky-v2.webp"
+        src={daySky}
         alt=""
         fill
-        loading="eager"
-        fetchPriority="low"
+        preload
+        fetchPriority="high"
+        placeholder="blur"
         sizes="(min-width: 48rem) 55rem, 100vw"
         className="banner-sky-day object-cover"
       />
@@ -97,20 +106,22 @@ export default function Banner() {
       </div>
 
       <Image
-        src="/images/street-night.webp"
+        src={nightStreet}
         alt="Pixel-art Japanese countryside street at night"
         fill
-        preload
-        fetchPriority="high"
+        loading="eager"
+        fetchPriority="low"
+        placeholder="blur"
         sizes="(min-width: 48rem) 55rem, 100vw"
         className="banner-street-night object-cover"
       />
       <Image
-        src="/images/day-street-v2.webp"
+        src={dayStreet}
         alt=""
         fill
-        loading="eager"
-        fetchPriority="low"
+        preload
+        fetchPriority="high"
+        placeholder="blur"
         sizes="(min-width: 48rem) 55rem, 100vw"
         className="banner-street-day object-cover"
       />

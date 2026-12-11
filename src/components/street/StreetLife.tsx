@@ -641,6 +641,43 @@ export default function StreetLife() {
   const active = () =>
     started.current && visible.current && document.visibilityState === "visible";
 
+  // Until the street picture that's showing has loaded (by day the day sky and street,
+  // at night the night street), the characters stay hidden: on a slow connection they
+  // would otherwise walk about over an empty sky. Then the banner is marked ready.
+  useEffect(() => {
+    const banner = root.current?.closest<HTMLElement>(".banner");
+    if (!banner) return;
+    const ready = () => (banner.dataset.ready = "");
+    const imgs = [
+      ...banner.querySelectorAll<HTMLImageElement>(isNight() ? ".banner-street-night" : ".banner-street-day, .banner-sky-day"),
+    ];
+    let left = imgs.length;
+    const one = () => {
+      left--;
+      if (left <= 0) ready();
+    };
+    const offs: (() => void)[] = [];
+    for (const img of imgs) {
+      if (img.complete && img.naturalWidth) {
+        one();
+        continue;
+      }
+      img.addEventListener("load", one, { once: true });
+      img.addEventListener("error", one, { once: true });
+      offs.push(() => {
+        img.removeEventListener("load", one);
+        img.removeEventListener("error", one);
+      });
+    }
+    if (!imgs.length) ready();
+    // whatever happens, after a while
+    const t = window.setTimeout(ready, 15000);
+    return () => {
+      offs.forEach((off) => off());
+      clearTimeout(t);
+    };
+  }, []);
+
   // Pause everything while the banner is off screen (and mute)
   useEffect(() => {
     const el = root.current;
