@@ -552,13 +552,57 @@ body {
 @keyframes glass-in {
   from {
     filter: blur(8px);
-    opacity: 0.3;
     transform: translateY(16px);
   }
   to {
     filter: none;
-    opacity: 1;
     transform: none;
+  }
+}
+
+/* the GitHub graph's day squares (GitHubActivity.tsx); empty days stay transparent */
+.gh-days > span {
+  aspect-ratio: 1;
+  width: 100%;
+  border-radius: 2px;
+}
+
+/* the top bar (Header.tsx): flat and full width at the very top; once the page is
+   scrolled, a floating frosted bar the width of the content column, a little
+   below the top edge. Moving it with transform keeps the page from shifting. */
+.site-header-bar {
+  max-width: 100%;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  backdrop-filter: blur(12px);
+  transition:
+    max-width 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    border-radius 0.35s ease,
+    border-color 0.35s ease,
+    box-shadow 0.35s ease,
+    background-color 0.35s ease;
+}
+.site-header[data-floating] .site-header-bar {
+  max-width: min(57.5rem, calc(100% - 1.5rem));
+  transform: translateY(0.625rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  box-shadow:
+    0 8px 24px -12px rgb(0 0 0 / 0.25),
+    0 1px 2px rgb(0 0 0 / 0.06);
+}
+.site-header-underline {
+  transition:
+    left 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-header-bar,
+  .site-header-underline {
+    transition: none;
   }
 }
 
