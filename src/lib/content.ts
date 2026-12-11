@@ -41,9 +41,10 @@ export const experience: Experience[] = [
     org: "EduSolve",
     href: "https://edusolvelearn.com/",
     points: [
-      "Building a cross-platform LMS app in React Native (Expo) and TypeScript, with student, staff, admin and super-admin roles, video lessons, notes and timed MCQ tests.",
-      "Designed the Supabase (PostgreSQL) backend with Row-Level Security and Edge Functions, so role permissions, grading and chapter access are enforced on the server.",
-      "Built the web admin dashboard in React and shipped EduSolve's marketing site in Next.js on Cloudflare Pages.",
+      "Built a cross-platform LMS in React Native (Expo) and TypeScript for Android, iOS and tablets, with 4 user roles, video lessons, notes, timed MCQ exams and progress tracking.",
+      "Designed a Supabase (PostgreSQL) backend with Row-Level Security and Edge Functions for server-side grading, dated paid access and audit logs, covered by per-role tests.",
+      "Integrated Mux signed video streaming with resumable uploads; added device verification, step-up codes and one-device login, and fixed 8 issues from a security audit.",
+      "Built a React (Vite) admin dashboard sharing code with the app; deployed it and a Next.js marketing site on Cloudflare Pages with CI/CD.",
     ],
   },
 ];
@@ -82,7 +83,7 @@ export type Project = {
   stack: string[];
   live?: string;
   repo?: string;
-  badge?: "Client" | "Live";
+  badge?: "Client" | "Live" | "In development";
   /** Screenshot in /public/images/projects */
   image?: string;
   caseStudy: CaseStudy;
@@ -100,31 +101,30 @@ export type CaseStudy = {
 
 export const projects: Project[] = [
   {
-    id: "edusolve",
-    name: "EduSolve",
-    tagline: "A learning app and website for an online tuition centre.",
+    id: "edusolve-lms",
+    name: "EduSolve LMS",
+    tagline: "A learning app, admin dashboard and backend for an online tuition centre.",
     description:
-      "Client work. The LMS app (React Native, Supabase) is in development; the Next.js marketing site is live, with demo booking by email.",
-    stack: ["React Native", "Expo", "Supabase", "PostgreSQL", "Next.js"],
-    live: "https://edusolvelearn.com/",
-    badge: "Client",
-    image: "/images/projects/edusolve.webp",
+      "Client work, in development. A React Native app for students and staff, a React admin dashboard, and a Supabase backend with server-side rules and signed video.",
+    stack: ["React Native", "Expo", "TypeScript", "Supabase", "PostgreSQL", "Mux", "React"],
+    badge: "In development",
+    image: "/images/projects/edusolve-lms.webp",
     caseStudy: {
       role: "Freelance full-stack developer (client project)",
-      status: "Website live · app in development",
+      status: "In development · coming to the Play Store",
       brief:
-        "EduSolve is an online tuition centre. They needed a website that turns visitors into demo-class bookings, and a learning app for their students, staff and admins.",
+        "EduSolve is an online tuition centre. They needed one learning platform for their students, staff and admins: lessons and tests in an app, and a dashboard to run it all.",
       built: [
-        "The marketing site in Next.js on Cloudflare Pages, with demo-class booking by email (EmailJS), a Google Form for tutor applications and Meta Pixel tracking.",
-        "A cross-platform LMS app in React Native (Expo) and TypeScript for Android, iOS and tablets, with student, staff, admin and super-admin roles.",
-        "Video lessons, notes, timed MCQ tests and progress tracking.",
-        "A Supabase (PostgreSQL) backend with Row-Level Security and Edge Functions.",
-        "A React web admin dashboard that shares hooks and schemas with the app.",
+        "A cross-platform LMS in React Native (Expo) and TypeScript for Android, iOS and tablets, with 4 user roles, video lessons, notes, timed MCQ exams and progress tracking.",
+        "A Supabase (PostgreSQL) backend with Row-Level Security and Edge Functions for server-side grading, dated paid access and audit logs, covered by per-role tests.",
+        "Mux signed video streaming with resumable uploads.",
+        "Device verification, step-up codes and one-device login, plus fixes for 8 issues from a security audit.",
+        "A React (Vite) admin dashboard that shares code with the app, deployed on Cloudflare Pages with CI/CD.",
       ],
       hard: [
         {
           title: "Rules that live on the server",
-          text: "Role permissions, test grading and date-based chapter access are enforced in the database with Row-Level Security and Edge Functions, not in the app, so a modified client can't get around them. Every database rule has tests for each role.",
+          text: "Role permissions, test grading and dated paid access are enforced in the database with Row-Level Security and Edge Functions, not in the app, so a modified client can't get around them. Every database rule has tests for each role.",
         },
         {
           title: "Edits that don't overwrite each other",
@@ -132,7 +132,11 @@ export const projects: Project[] = [
         },
         {
           title: "Protecting paid content",
-          text: "One-device login, screenshot blocking and email-code verification keep course material with the students who paid for it.",
+          text: "Videos stream through Mux with signed URLs, and one-device login, device verification and step-up codes keep course material with the students who paid for it.",
+        },
+        {
+          title: "Acting on a security audit",
+          text: "A security audit of the app turned up 8 issues; each one was fixed and the fix covered by tests.",
         },
       ],
     },
@@ -386,6 +390,29 @@ export const projects: Project[] = [
       ],
     },
   },
+  {
+    id: "edusolve-website",
+    name: "EduSolve Website",
+    tagline: "The marketing site for an online tuition centre.",
+    description:
+      "Client work, live. A Next.js site on Cloudflare Pages that turns visitors into demo-class bookings, with tutor applications and ad tracking.",
+    stack: ["Next.js", "Cloudflare Pages", "EmailJS", "Meta Pixel"],
+    live: "https://edusolvelearn.com/",
+    badge: "Client",
+    image: "/images/projects/edusolve.webp",
+    caseStudy: {
+      role: "Freelance developer (client project)",
+      status: "Live",
+      brief: "EduSolve needed a website that explains what they teach and turns visitors into demo-class bookings.",
+      built: [
+        "The marketing site in Next.js, deployed on Cloudflare Pages.",
+        "Demo-class booking by email with EmailJS.",
+        "A Google Form for tutor applications.",
+        "Meta Pixel tracking for their ad campaigns.",
+      ],
+      hard: [],
+    },
+  },
 ];
 
 /** The Playground: small things built for fun (compact cards, no case studies) */
@@ -401,6 +428,22 @@ export type PlaygroundItem = {
 };
 
 export const playground: PlaygroundItem[] = [
+  {
+    id: "water",
+    name: "Ripple",
+    blurb: "A water surface simulated on the GPU: stir it with your cursor, click to drop ripples, or start the rain and watch the word bend.",
+    live: "/playground/water.html",
+    image: "/images/projects/ripple.webp",
+    stack: ["WebGL2", "GLSL", "JavaScript"],
+  },
+  {
+    id: "keys",
+    name: "Keys",
+    blurb: "A 3D mechanical keyboard you can type on, with synthesised switch sounds, backlight modes, keycap themes and a typing test.",
+    live: "/playground/keyboard.html",
+    image: "/images/projects/keys.webp",
+    stack: ["three.js", "WebGL", "Web Audio"],
+  },
   {
     id: "tablet-showdown",
     name: "Specs vs. Your Wallet",

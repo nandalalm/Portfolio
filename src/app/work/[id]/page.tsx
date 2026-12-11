@@ -138,17 +138,19 @@ async function CaseStudy({ params }: { params: PageProps<"/work/[id]">["params"]
         </ul>
       </section>
 
-      <section data-sheet="hard" aria-labelledby="hard" className="mt-12">
-        <SectionTitle id="hard">The hard parts</SectionTitle>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          {cs.hard.map((h) => (
-            <article key={h.title} className="glass-in rounded-xl border border-line bg-surface p-5">
-              <h3 className="font-semibold">{h.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{h.text}</p>
-            </article>
-          ))}
-        </div>
-      </section>
+      {cs.hard.length > 0 && (
+        <section data-sheet="hard" aria-labelledby="hard" className="mt-12">
+          <SectionTitle id="hard">The hard parts</SectionTitle>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            {cs.hard.map((h) => (
+              <article key={h.title} className="glass-in rounded-xl border border-line bg-surface p-5">
+                <h3 className="font-semibold">{h.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-muted">{h.text}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section data-sheet="built-with" aria-labelledby="built-with" className="mt-12">
         <SectionTitle id="built-with">Built with</SectionTitle>
