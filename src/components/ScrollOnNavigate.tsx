@@ -47,7 +47,8 @@ export default function ScrollOnNavigate() {
     // decide a moment later: when this runs the address may not show the #section yet
     const place = () => {
       if (!back && window.location.hash) return;
-      window.scrollTo({ top: target, behavior: "instant" });
+      if (window.__lenis) window.__lenis.scrollTo(target, { immediate: true, force: true });
+      else window.scrollTo({ top: target, behavior: "instant" });
     };
     requestAnimationFrame(place);
     // and once more after Next.js has settled its own scrolling

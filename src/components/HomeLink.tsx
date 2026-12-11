@@ -19,7 +19,7 @@ export default function HomeLink({ className, children }: { className?: string; 
   useEffect(() => {
     if (pathname !== "/" || !toTopOnArrival) return;
     toTopOnArrival = false;
-    const top = () => window.scrollTo({ top: 0, behavior: "instant" });
+    const top = () => (window.__lenis ? window.__lenis.scrollTo(0, { immediate: true }) : window.scrollTo({ top: 0, behavior: "instant" }));
     // after Next.js has settled its own scrolling
     top();
     requestAnimationFrame(() => requestAnimationFrame(top));
@@ -33,7 +33,8 @@ export default function HomeLink({ className, children }: { className?: string; 
         if (pathname === "/") {
           e.preventDefault();
           if (window.location.hash) history.replaceState(history.state, "", "/");
-          window.scrollTo({ top: 0, behavior: "smooth" });
+          if (window.__lenis) window.__lenis.scrollTo(0);
+          else window.scrollTo({ top: 0, behavior: "smooth" });
         } else toTopOnArrival = true;
       }}
     >

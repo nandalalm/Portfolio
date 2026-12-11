@@ -3,6 +3,7 @@ import { JetBrains_Mono, Pixelify_Sans, Plus_Jakarta_Sans, Sora } from "next/fon
 import "./globals.css";
 import Header from "@/components/sections/Header";
 import ScrollOnNavigate from "@/components/ScrollOnNavigate";
+import SmoothScroll from "@/components/SmoothScroll";
 import { introScript, introStyle } from "@/components/intro-script";
 import UiSounds from "@/components/UiSounds";
 
@@ -76,6 +77,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <UiSounds />
         <Header />
         <ScrollOnNavigate />
+        <SmoothScroll />
         {children}
         {/* the first-load intro starts as soon as the HTML is here, before the site's scripts */}
         <script dangerouslySetInnerHTML={{ __html: introScript }} />
