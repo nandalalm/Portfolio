@@ -392,6 +392,19 @@ function simulate(dt) {
       th[i] += om[i] * h;
     }
     collide();
+    limit(h);
+  }
+}
+// A string can only pull: past horizontal a real ball would go slack and tangle.
+// A hard hit keeps its full launch, but above SOFT the ball is braked harder and
+// harder the nearer it gets to TOP, then falls back into the row.
+// Ordinary swings (a release tops out at 1.3) never reach SOFT.
+const SOFT = 1.35, TOP = 1.55, BRAKE = 30;
+function limit(h) {
+  for (let i = 0; i < n; i++) {
+    if (held[i]) continue;
+    const a = Math.abs(th[i]), out = th[i] * om[i] > 0;
+    if (a > SOFT && out) om[i] *= Math.exp(-BRAKE * ((a - SOFT) / (TOP - SOFT)) * h);
   }
 }
 function release() {
