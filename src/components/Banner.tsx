@@ -71,7 +71,7 @@ export default function Banner() {
         {STARS.map((st, i) => (
           <span
             key={i}
-            className={`twinkle absolute bg-[#f4ecd2] ${st.big ? "size-[3px]" : "size-[2px]"}`}
+            className={`twinkle absolute bg-[#f4ecd2] ${st.big ? "size-[clamp(1.5px,0.33cqw,3px)]" : "size-[clamp(1px,0.22cqw,2px)]"}`}
             style={{ left: `${st.x}%`, top: `${st.y}%`, animationDelay: `-${st.delay}s`, ["--tw" as string]: `${st.speed}s` }}
           />
         ))}
