@@ -58,7 +58,7 @@ export default function StarTrails() {
         const dy = (s.y / 100) * h - cy;
         // at dusk each star comes out at its own moment (seeded by its position)
         const appear = 0.1 + ((s.x * 7.3 + s.y * 13.1 + i * 3.7) % 100) / 100 * 0.6;
-        return { r: Math.hypot(dx, dy), phi: Math.atan2(dy, dx), size: s.big ? 2.6 : 1.8, x: (s.x / 100) * w, y: (s.y / 100) * h, appear };
+        return { r: Math.hypot(dx, dy), phi: Math.atan2(dy, dx), size: s.big ? Math.max(1.5, 2.6 * Math.min(1, w / 920)) : Math.max(1, 1.8 * Math.min(1, w / 920)), x: (s.x / 100) * w, y: (s.y / 100) * h, appear };
       });
 
       banner.dataset.timelapse = "";
