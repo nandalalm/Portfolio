@@ -1,13 +1,17 @@
 "use client";
 
 import Image from "next/image";
-import { RotateCcw } from "./icons";
+import { Close, RotateCcw } from "./icons";
 import { useRef, useState } from "react";
 
 /**
  * The pixel-art avatar, with the real photo underneath. Drag across the avatar
  * to scratch it away; past about half, the rest clears by itself. Keyboard
  * users (and anyone who'd rather not scratch) can press Enter to swap.
+ *
+ * Once the photo is showing, a click (or Enter) opens it larger in an overlay,
+ * growing out of the avatar; Escape, the ✕ or a click outside closes it. Before
+ * that, clicks and drags are for scratching, so the two never get in each other's way.
  *
  * Nothing runs until the first touch: the avatar is a normal image, and the
  * canvas only copies it in when scratching starts.
@@ -16,10 +20,73 @@ export default function ScratchAvatar({ photo, avatar, name }: { photo: string; 
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const topImg = useRef<HTMLImageElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const big = useRef<HTMLDivElement>(null);
   const ready = useRef(false);
   const last = useRef<{ x: number; y: number } | null>(null);
   const moves = useRef(0);
   const [state, setState] = useState<"photo" | "scratching" | "revealed">("photo");
+  const [open, setOpen] = useState(false);
+
+  const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /** How to move and scale the big photo so it sits exactly over the avatar */
+  const fromAvatar = () => {
+    const a = box.current!.getBoundingClientRect();
+    const b = big.current!.getBoundingClientRect();
+    return `translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top + a.height / 2 - (b.top + b.height / 2)}px) scale(${a.width / b.width})`;
+  };
+
+  /** Stops any open or close animation still running */
+  const settle = () => {
+    for (const a of [...(dialog.current?.getAnimations() ?? []), ...(big.current?.getAnimations() ?? [])]) a.cancel();
+  };
+
+  /** Opens the overlay and grows the photo out of the avatar (a plain fade with reduced motion) */
+  const enlarge = () => {
+    const d = dialog.current;
+    if (!d || d.open) return;
+    settle();
+    setOpen(true);
+    d.showModal();
+    d.querySelector<HTMLButtonElement>("button")?.focus(); // the ✕, so Enter or Escape closes it straight away
+    window.__lenis?.stop(); // the page stays put underneath
+    if (still()) d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 });
+    else
+      big.current!.animate([{ transform: fromAvatar(), borderRadius: "2.5rem" }, { transform: "none" }], {
+        duration: 380,
+        easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+      });
+  };
+
+  /**
+   * Shrinks the photo back into the avatar, then closes. The close never waits on
+   * the animation alone: a timer closes it regardless, in case animations are paused.
+   */
+  const shrink = () => {
+    const d = dialog.current;
+    if (!d?.open || d.dataset.closing) return;
+    d.dataset.closing = "";
+    settle();
+    const duration = still() ? 120 : 260;
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      delete d.dataset.closing;
+      d.close();
+      settle();
+    };
+    const a = still()
+      ? d.animate([{ opacity: 1 }, { opacity: 0 }], { duration, fill: "forwards" })
+      : big.current!.animate([{ transform: "none" }, { transform: fromAvatar(), opacity: 0.6 }], {
+          duration,
+          easing: "cubic-bezier(0.4, 0, 1, 1)",
+          fill: "forwards",
+        });
+    a.finished.then(done, done);
+    setTimeout(done, duration + 60);
+  };
 
   /** Copies the avatar onto the canvas (object-cover), so it can be erased */
   const prepare = () => {
@@ -110,14 +177,19 @@ export default function ScratchAvatar({ photo, avatar, name }: { photo: string; 
         role="button"
         tabIndex={0}
         data-sheet="me" data-sheet-kind="image"
-        aria-label={state === "revealed" ? "Show the pixel-art avatar again" : "Reveal the real photo"}
+        aria-label={state === "revealed" ? "Enlarge the photo" : "Reveal the real photo"}
+        aria-haspopup={state === "revealed" ? "dialog" : undefined}
+        title={state === "revealed" ? "Click to enlarge" : undefined}
+        onClick={() => state === "revealed" && enlarge()}
         onKeyDown={(e) => {
           if (e.key !== "Enter" && e.key !== " ") return;
           e.preventDefault();
-          if (state === "revealed") restore();
+          if (state === "revealed") enlarge();
           else reveal();
         }}
-        className="relative size-20 overflow-hidden rounded-2xl border border-line bg-surface shadow-sm sm:size-24"
+        className={`relative size-20 overflow-hidden rounded-2xl border border-line bg-surface shadow-sm sm:size-24 ${
+          state === "revealed" ? "cursor-zoom-in" : ""
+        }`}
       >
         <Image src={photo} alt={`Photo of ${name}`} fill sizes="(min-width: 40rem) 6rem, 5rem" className="object-cover" />
         <Image
@@ -164,6 +236,45 @@ export default function ScratchAvatar({ photo, avatar, name }: { photo: string; 
           scratch me
         </button>
       )}
+
+      {/* the photo, larger: a native dialog (Escape closes it, focus stays inside while open) */}
+      <dialog
+        ref={dialog}
+        aria-label={`Photo of ${name}`}
+        onCancel={(e) => {
+          e.preventDefault(); // Escape: shrink back first, then close
+          shrink();
+        }}
+        onClose={() => {
+          setOpen(false);
+          window.__lenis?.start();
+        }}
+        onClick={(e) => e.target === e.currentTarget && shrink()} // a click on the dimmed page around it
+        className="m-auto max-h-none max-w-none overflow-visible border-0 bg-transparent p-0 backdrop:bg-black/70 backdrop:backdrop-blur-sm"
+      >
+        <div
+          ref={big}
+          className="relative size-[min(30rem,85vw,75svh)] overflow-hidden rounded-3xl border border-white/10 bg-surface shadow-2xl"
+        >
+          {open && (
+            <Image
+              src={photo}
+              alt={`Photo of ${name}`}
+              fill
+              sizes="min(30rem, 85vw)"
+              className="object-cover"
+            />
+          )}
+          <button
+            type="button"
+            onClick={shrink}
+            aria-label="Close"
+            className="absolute right-3 top-3 grid size-9 place-items-center rounded-full border border-white/15 bg-black/55 text-white/90 backdrop-blur-sm transition-colors hover:bg-black/75 hover:text-white"
+          >
+            <Close className="size-4" />
+          </button>
+        </div>
+      </dialog>
     </div>
   );
 }
