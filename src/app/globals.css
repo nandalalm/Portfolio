@@ -100,29 +100,60 @@ body {
  * Banner time-lapse. --day runs 0 (night) → 1 (day) and transitions when the
  * theme changes. Each layer reads its own stage from it, so the moon sets
  * first, the sky warms through dusk, then the sun rises and the lights go off.
+ *
+ * It isn't inherited: that would restyle every pixel of the drawing on every frame,
+ * which made the theme wipe stutter. Instead each layer that reads it runs the same
+ * transition itself, so a new layer that uses --day must be added to the list below.
  */
 @property --day {
   syntax: "<number>";
-  inherits: true;
+  inherits: false;
   initial-value: 0;
 }
 
 .banner {
   /* a size container, so the stars can be sized as a share of the banner's width (cqw) */
   container-type: inline-size;
+}
+.banner, /* StarTrails.tsx reads it here */
+.banner :is(
+  .banner-sky,
+  .banner-stars,
+  .banner-moon,
+  .banner-glow-moon,
+  .banner-sun,
+  .banner-sky-day,
+  .banner-street-day,
+  .banner-street-night,
+  .night-only,
+  .day-only,
+  .train-body,
+  .cat
+) {
   --day: 0;
   transition: --day 3s cubic-bezier(0.45, 0, 0.25, 1); /* TIMELAPSE_MS in street/stars.ts */
-
-  --moon: clamp(0, var(--day) * 1.8, 1); /* 0 up → 1 set */
-  --sun: clamp(0, (var(--day) - 0.35) / 0.65, 1); /* 0 below → 1 risen */
-  --k1: clamp(0, var(--day) * 2, 1); /* night → dusk */
-  --k2: clamp(0, (var(--day) - 0.5) * 2, 1); /* dusk → golden hour */
 }
-:root[data-theme="light"] .banner {
+:root[data-theme="light"] .banner,
+:root[data-theme="light"] .banner :is(
+  .banner-sky,
+  .banner-stars,
+  .banner-moon,
+  .banner-glow-moon,
+  .banner-sun,
+  .banner-sky-day,
+  .banner-street-day,
+  .banner-street-night,
+  .night-only,
+  .day-only,
+  .train-body,
+  .cat
+) {
   --day: 1;
 }
 
 .banner-sky {
+  --k1: clamp(0, var(--day) * 2, 1); /* night → dusk */
+  --k2: clamp(0, (var(--day) - 0.5) * 2, 1); /* dusk → golden hour */
   background: linear-gradient(
     to bottom,
     color-mix(
@@ -174,13 +205,15 @@ body {
 .banner-moon {
   left: 79%;
   width: 2.4%;
-  top: calc(13% + var(--moon) * 40%);
+  /* sets first */
+  top: calc(13% + clamp(0, var(--day) * 1.8, 1) * 40%);
 }
 .banner-sun {
   /* rises to the painted sun in the day picture: (1734, 293) of 1983×793 */
   left: 87.45%;
   width: 2.5%;
-  top: calc(58% - var(--sun) * 21.2%);
+  /* rises last */
+  top: calc(58% - clamp(0, (var(--day) - 0.35) / 0.65, 1) * 21.2%);
 }
 .banner-glow {
   position: absolute;
@@ -194,7 +227,7 @@ body {
     rgb(243 235 196 / 0.35),
     transparent
   );
-  opacity: calc(1 - var(--moon));
+  opacity: calc(1 - clamp(0, var(--day) * 1.8, 1));
 }
 .banner-glow-sun {
   background: radial-gradient(
@@ -1073,7 +1106,8 @@ html[data-switching] [data-theme-toggle] {
   transform: none;
 }
 
-/* Theme switch: the new theme grows out of the toggle button in a circle */
+/* Theme switch: the new theme grows out of the toggle button. The ink edge (ink-wipe.ts)
+   plays over this plain circle, which is what shows if the ink can't */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
