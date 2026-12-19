@@ -3,6 +3,7 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Moon, Sun } from "./icons";
+import { inkWipe } from "./ink-wipe";
 import { TIMELAPSE_MS } from "./street/stars";
 
 type Theme = "dark" | "light";
@@ -51,8 +52,8 @@ function blockPage(toggle: HTMLElement) {
 }
 
 /**
- * Day / night switch. The new theme spreads out from the button in a circle
- * (View Transitions API), while the banner plays its time-lapse underneath.
+ * Day / night switch. The new theme spreads out from the button like ink
+ * (View Transitions API, ink-wipe.ts), while the banner plays its time-lapse underneath.
  * Browsers without view transitions, and reduced motion, just switch.
  *
  * While the time-lapse plays (about 3 s):
@@ -98,7 +99,7 @@ export default function ThemeToggle() {
       setTheme(next);
       return;
     }
-    // Circle grows from the button to the farthest corner of the screen
+    // The ink spreads from the button to the farthest corner of the screen
     const r = e.currentTarget.getBoundingClientRect();
     const x = r.left + r.width / 2;
     const y = r.top + r.height / 2;
@@ -108,7 +109,8 @@ export default function ThemeToggle() {
     root.setProperty("--vt-y", `${y}px`);
     root.setProperty("--vt-r", `${radius}px`);
     const transition = document.startViewTransition(() => flushSync(() => setTheme(next)));
-    transition.ready.catch(() => {}); // a skipped transition isn't an error
+    // a skipped transition isn't an error (and without the ink, the plain circle in globals.css plays)
+    transition.ready.then(() => inkWipe(x, y)).catch(() => {});
     release(transition.finished);
   };
 
