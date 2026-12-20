@@ -26,6 +26,31 @@ export function setTheme(theme: Theme) {
 }
 
 /**
+ * While the theme switches, nothing on the page reacts except the switch itself:
+ * html[data-switching] turns pointer events off in CSS (taps, clicks, scratching,
+ * hovers), and clicks made from the keyboard (Enter on a focused link) are
+ * stopped here. Scrolling still works. Returns the function that lifts it.
+ */
+function blockPage(toggle: HTMLElement) {
+  const root = document.documentElement;
+  root.dataset.switching = "";
+  const stop = (ev: Event) => {
+    if (toggle.contains(ev.target as Node)) return;
+    // keys: only the ones that press things (Enter, Space); arrows, Tab and Page Down still move about
+    if (ev instanceof KeyboardEvent && ev.key !== "Enter" && ev.key !== " ") return;
+    ev.preventDefault();
+    ev.stopPropagation();
+  };
+  window.addEventListener("click", stop, true);
+  window.addEventListener("keydown", stop, true);
+  return () => {
+    delete root.dataset.switching;
+    window.removeEventListener("click", stop, true);
+    window.removeEventListener("keydown", stop, true);
+  };
+}
+
+/**
  * Day / night switch. The new theme spreads out from the button in a circle
  * (View Transitions API), while the banner plays its time-lapse underneath.
  * Browsers without view transitions, and reduced motion, just switch.
@@ -54,13 +79,16 @@ export default function ThemeToggle() {
     }
     target.current = next;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // unlocked once the time-lapse has played and the page transition has finished
+    // unlocked once the time-lapse has played and the page transition has finished;
+    // until then the rest of the page can't be clicked (scrolling still works)
     const release = (transition?: Promise<unknown>) => {
       lock.current = true;
       setBusy(true);
+      const unblock = blockPage(e.currentTarget);
       const timer = new Promise((r) => window.setTimeout(r, TIMELAPSE_MS + 150));
       Promise.all([timer, transition?.catch(() => {})]).then(() => {
         lock.current = false;
+        unblock();
         setBusy(false);
         setHint("");
       });
@@ -102,6 +130,7 @@ export default function ThemeToggle() {
         type="button"
         onClick={toggle}
         data-click-sound
+        data-theme-toggle
         aria-label={`Switch to ${next === "light" ? "day" : "night"} mode`}
         aria-disabled={busy || undefined}
         className="relative grid size-9 place-items-center rounded-full border border-line text-muted transition-colors hover:border-line-strong hover:text-ink"
