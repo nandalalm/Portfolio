@@ -108,6 +108,8 @@ body {
 }
 
 .banner {
+  /* a size container, so the stars can be sized as a share of the banner's width (cqw) */
+  container-type: inline-size;
   --day: 0;
   transition: --day 3s cubic-bezier(0.45, 0, 0.25, 1); /* TIMELAPSE_MS in street/stars.ts */
 
@@ -567,6 +569,20 @@ body {
   border-radius: 2px;
 }
 
+/* the 404 page (app/not-found.tsx) reuses the banner cat's breathing and z's;
+   with reduced motion the cat lies still and one z stays put */
+@media (prefers-reduced-motion: reduce) {
+  .nf-scene .cat-breathe {
+    animation: none;
+  }
+  .nf-scene .zed {
+    animation: none;
+  }
+  .nf-scene .zed-first {
+    opacity: 0.9;
+  }
+}
+
 /* the top bar (Header.tsx): flat and full width at the very top; once the page is
    scrolled, a floating frosted bar the width of the content column, a little
    below the top edge. Moving it with transform keeps the page from shifting. */
@@ -1022,6 +1038,17 @@ html[data-theme="dark"] .street-life .day-only .hit,
   to {
     stroke-dashoffset: 0;
   }
+}
+/* while the theme switches (ThemeToggle.tsx), the page can be scrolled but not clicked;
+   the switch itself stays live, so another click can still show its note */
+html[data-switching] {
+  cursor: progress;
+}
+html[data-switching] body {
+  pointer-events: none;
+}
+html[data-switching] [data-theme-toggle] {
+  pointer-events: auto;
 }
 .theme-hint {
   position: absolute;
