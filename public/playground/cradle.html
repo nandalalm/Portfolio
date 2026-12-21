@@ -407,6 +407,20 @@ function limit(h) {
     if (a > SOFT && out) om[i] *= Math.exp(-BRAKE * ((a - SOFT) / (TOP - SOFT)) * h);
     if (a > TOP) { th[i] = Math.sign(th[i]) * TOP; if (out) om[i] = 0; }
   }
+  // neighbours can never swap places; if a fast step slips one through, put them
+  // back side by side and trade their speeds as a collision would
+  for (let k = 0; k < n - 1; k++) {
+    const j = k + 1;
+    // ordinary contacts overlap a little and collide() handles them; only centres that crossed count
+    if (px[k] + L * Math.sin(th[k]) < px[j] + L * Math.sin(th[j])) continue;
+    if (held[k] && held[j]) continue;
+    const mid = held[k] ? th[k] : held[j] ? th[j] : (th[k] + th[j]) / 2;
+    if (!held[k]) th[k] = mid;
+    if (!held[j]) th[j] = mid;
+    if (!held[k] && !held[j]) { const t = om[k]; om[k] = om[j]; om[j] = t; }
+    else if (held[k]) om[j] = Math.max(om[j], om[k]);
+    else om[k] = Math.min(om[k], om[j]);
+  }
 }
 function release() {
   if (!hold) return;
