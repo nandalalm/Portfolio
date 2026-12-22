@@ -14,7 +14,8 @@ import { useRef, useState } from "react";
  * that, clicks and drags are for scratching, so the two never get in each other's way.
  *
  * Nothing runs until the first touch: the avatar is a normal image, and the
- * canvas only copies it in when scratching starts.
+ * canvas only copies it in when scratching starts. The larger photo starts
+ * loading then too, with the small one behind it, so it never opens empty.
  */
 export default function ScratchAvatar({ photo, avatar, name }: { photo: string; avatar: string; name: string }) {
   const box = useRef<HTMLDivElement>(null);
@@ -254,16 +255,30 @@ export default function ScratchAvatar({ photo, avatar, name }: { photo: string; 
       >
         <div
           ref={big}
-          className="relative size-[min(30rem,85vw,75svh)] overflow-hidden rounded-3xl border border-white/10 bg-surface shadow-2xl"
+          className="relative size-[min(30rem,85vw,75svh)] overflow-hidden rounded-3xl border border-white/10 bg-neutral-700 shadow-2xl"
         >
-          {open && (
-            <Image
-              src={photo}
-              alt={`Photo of ${name}`}
-              fill
-              sizes="min(30rem, 85vw)"
-              className="object-cover"
-            />
+          {(open || state !== "photo") && (
+            <>
+              {/* the avatar's own small copy, already loaded: shows until the large one is in */}
+              <Image
+                src={photo}
+                alt=""
+                fill
+                sizes="(min-width: 40rem) 6rem, 5rem"
+                loading="eager"
+                decoding="sync"
+                className="object-cover"
+              />
+              <Image
+                src={photo}
+                alt={`Photo of ${name}`}
+                fill
+                sizes="min(30rem, 85vw)"
+                loading="eager"
+                decoding="sync"
+                className="object-cover"
+              />
+            </>
           )}
           <button
             type="button"
