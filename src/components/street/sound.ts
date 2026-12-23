@@ -64,6 +64,8 @@ export class StreetSound {
   setActive(active: boolean) {
     // already shut down (the page was left): nothing to pause or wake
     if (this.ctx.state === "closed") return;
+    if (this.ctx.state === "running") this.unlocked = true;
+    this.wanted = active;
     if (!active) {
       this.ctx.suspend().catch(() => {});
       return;
@@ -86,9 +88,19 @@ export class StreetSound {
   /** Held silent (while a day/night switch fast-forwards the street) */
   private held = false;
 
-  /** Sounds made while paused would pile up and all play on resume, so skip them. */
+  /** Should be heard now (the banner is in view, the tab in front) */
+  private wanted = false;
+  /** The browser has let it play before, so waking it up again always works */
+  private unlocked = false;
+
+  /**
+   * Sounds made while paused would pile up and all play on resume, so skip them.
+   * Waking up takes a moment, though: a sound made then (the train's horn just as
+   * the street scrolls back into view) is kept, and starts once it's awake.
+   */
   private get running() {
-    return this.ctx.state === "running";
+    const { state } = this.ctx;
+    return this.wanted && (state === "running" || (this.unlocked && state === "suspended"));
   }
   /** Running, and not held silent by a day/night switch */
   private get audible() {
