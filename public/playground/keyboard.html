@@ -108,7 +108,6 @@
     <button id="light"></button>
     <button id="theme"></button>
     <button id="view"></button>
-    <button id="reset">reset view</button>
   </div>
 </div>
 </main>
@@ -745,7 +744,6 @@ const theme = cycler("theme", "theme", Object.keys(THEMES), "midnight", (v) => a
 const view = cycler("view", "view", Object.keys(VIEWS), "angled", () => resetView());
 
 const resetView = () => { zoom = 1; tilt.a = tilt.v = 0; };
-document.getElementById("reset").addEventListener("click", resetView);
 
 /* ------------------------------------------------------------------ */
 /* Typing: a free line, or a typing test                                */
