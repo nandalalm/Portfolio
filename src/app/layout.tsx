@@ -37,23 +37,26 @@ export const viewport: Viewport = {
  *    where it was scrolled to, or at a #section it was left on). Other pages
  *    (all projects, a case study) keep their place: the site saves it when the
  *    page unloads and puts it back once the content is in (the browser's own
- *    restore can come too early, before a case study has streamed in). The browser's own
- *    scroll memory stays off until the visitor first scrolls, taps or types:
- *    some browsers (Brave, say) restore the old spot a moment after loading
+ *    restore can come too early, before a case study has streamed in). The browser
+ *    can still jump to the old spot, any time until everything has loaded, so the
+ *    page is held in its place (window.__place) until the visitor scrolls,
+ *    taps or types, or a moment after loading; that only counts once the intro has begun, as until then the
+ *    page is blank (it may be the tail of a scroll, or the refresh keys themselves)
  */
 const prePaintScript = `try{var d=document.documentElement,s=localStorage,ss=sessionStorage,h=history,p=location.pathname;
 if(s.getItem("theme")==="dark")d.dataset.theme="dark";
 addEventListener("pagehide",function(){try{ss.setItem("y:"+location.pathname,String(Math.round(scrollY)))}catch(e){}});
 var nav=performance.getEntriesByType("navigation")[0];
 if(nav&&nav.type==="reload"){h.scrollRestoration="manual";
-var ev=["wheel","touchstart","keydown","pointerdown"],back=function(){h.scrollRestoration="auto";window.__restoreY=0;ev.forEach(function(e){removeEventListener(e,back)})};
-ev.forEach(function(e){addEventListener(e,back,{passive:true})});
-if(p==="/"){if(location.hash)h.replaceState(h.state,"",p+location.search);
-var toTop=function(){scrollTo(0,0)};toTop();
-addEventListener("load",function(){toTop();requestAnimationFrame(toTop);setTimeout(toTop,300)})}
-else{window.__restoreY=+(ss.getItem("y:"+p)||0);
-var put=function(){if(window.__restoreY)scrollTo(0,window.__restoreY)};
-addEventListener("load",function(){put();requestAnimationFrame(put)})}}
+if(p==="/"&&location.hash)h.replaceState(h.state,"",p+location.search);
+var y=p==="/"?0:+(ss.getItem("y:"+p)||0),held=true,ev=["wheel","touchstart","keydown","pointerdown"];
+var place=window.__place=function(){if(held&&Math.abs(scrollY-y)>1)scrollTo({top:y,behavior:"instant"})};
+var drop=function(){held=false;removeEventListener("scroll",place)};
+var free=function(){if(d.classList.contains("intro"))return;drop();ev.forEach(function(e){removeEventListener(e,free)});
+var auto=function(){h.scrollRestoration="auto"};if(document.readyState==="complete")auto();else addEventListener("load",function(){setTimeout(auto,300)})};
+ev.forEach(function(e){addEventListener(e,free,{passive:true})});
+addEventListener("scroll",place,{passive:true});
+place();addEventListener("load",function(){place();requestAnimationFrame(place);setTimeout(place,300);setTimeout(drop,600)})}
 if(!matchMedia("(prefers-reduced-motion: reduce)").matches){
 d.classList.add("intro");
 setTimeout(function(){d.classList.remove("intro")},8000)}

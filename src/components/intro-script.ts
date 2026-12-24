@@ -20,8 +20,9 @@
  * so the intro's own styles (introStyle) are printed inline in <head>, and it
  * waits for the stylesheet before measuring and drawing the page.
  *
- * On a reload of a page that keeps its place (layout.tsx sets window.__restoreY),
- * it scrolls back there first, so it draws what the visitor was looking at.
+ * On a reload it first puts the page where it will end up (window.__place, in
+ * layout.tsx: the top of the home page, or the old spot on other pages), so the
+ * outline drawn is always of what's about to be seen.
  *
  * When it's over it sets window.__introDone and fires "introend", which is the
  * street's cue to start (StreetLife.tsx). Without an intro, __introDone is true
@@ -108,7 +109,7 @@ if(location.hostname==="localhost")window.__intro=play;
 // moment after the header: wait until no holder is left); after 4 s regardless
 function styled(){return getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()!==""}
 function start(t0){if(!document.documentElement.classList.contains("intro"))return finish();
-  if((styled()&&document.readyState!=="loading"&&!document.querySelector("[hidden][id^=\x27S:\x27]"))||Date.now()-t0>4000){try{if(window.__restoreY)scrollTo(0,window.__restoreY);play()}catch(e){document.documentElement.classList.remove("intro");finish()}}
+  if((styled()&&document.readyState!=="loading"&&!document.querySelector("[hidden][id^=\x27S:\x27]"))||Date.now()-t0>4000){try{if(window.__place)window.__place();play()}catch(e){document.documentElement.classList.remove("intro");finish()}}
   else setTimeout(function(){start(t0)},40);}
 if(document.documentElement.classList.contains("intro"))start(Date.now());
 })();`;
