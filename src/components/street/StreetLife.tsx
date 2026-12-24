@@ -122,7 +122,8 @@ import { TIMELAPSE_MS } from "./stars";
  *
  * The day and night pictures were drawn separately, so anything tied to the
  * art has a night and a day position, cross-faded with --day like the street.
- * Everything pauses off screen; nothing runs with reduced motion.
+ * Everything pauses off screen, mid-step if need be, and carries on from there
+ * with its sounds; nothing runs with reduced motion.
  */
 
 const W = 1983;
@@ -381,7 +382,12 @@ const CAN_COLOURS = [CAN_RED, "#2f7fd1", "#3aa65a", "#e7a22b", "#f2f2f2"];
  * How fast the street's story runs: 1 normally; while a day/night switch is
  * fast-forwarding the round in progress, FAST (its waits and its animations alike)
  */
-const clock = { rate: 1, switching: false };
+const clock = {
+  rate: 1,
+  switching: false,
+  /** Off screen (or in a background tab): waits stand still, like the animations and the sound */
+  frozen: false,
+};
 const FAST = 8;
 /** Winding up what's left of a round out of sight, once the time-lapse is over */
 const SKIP = 60;
@@ -401,7 +407,7 @@ const wait = (ms: number, signal: AbortSignal) =>
     let t = 0;
     const tick = () => {
       const now = performance.now();
-      left -= (now - last) * clock.rate;
+      if (!clock.frozen) left -= (now - last) * clock.rate;
       last = now;
       if (left <= 0) {
         signal.removeEventListener("abort", stop);
@@ -642,6 +648,36 @@ export default function StreetLife() {
   const [waiting, setWaiting] = useState(true);
   const active = () =>
     started.current && visible.current && document.visibilityState === "visible";
+  /** Movements stopped because the street went off screen, to carry on when it's back */
+  const frozenAnims = useRef<Animation[]>([]);
+  /**
+   * The street came into view or went out of it. Its sound stops with it, so the
+   * story must too: were a train or the scooter to run on unseen, its horn and engine
+   * would be skipped, and it would be silent on coming back. (Except during a day/night
+   * switch: that round is being wound up quickly and silently anyway.)
+   */
+  const syncActive = () => {
+    const frozen = started.current && !active() && !clock.switching;
+    if (frozen !== clock.frozen) {
+      clock.frozen = frozen;
+      if (frozen) {
+        frozenAnims.current = (root.current?.getAnimations({ subtree: true }) ?? []).filter(
+          (a) => a.playState === "running" && !(a instanceof CSSAnimation || a instanceof CSSTransition),
+        );
+        frozenAnims.current.forEach((a) => a.pause());
+      } else {
+        const held = frozenAnims.current;
+        frozenAnims.current = [];
+        resume(held);
+      }
+    }
+    sound.current?.setActive(active());
+  };
+  /** Carry on with paused movements (once the street is back in view, if it isn't now) */
+  const resume = (anims: Animation[]) => {
+    if (clock.frozen) frozenAnims.current.push(...anims);
+    else anims.forEach((a) => a.playState === "paused" && a.play());
+  };
 
   // Until the street picture that's showing has loaded (by day the day sky and street,
   // at night the night street), the characters stay hidden: on a slow connection they
@@ -688,15 +724,16 @@ export default function StreetLife() {
       visible.current = entry.isIntersecting;
       if (entry.isIntersecting) delete el.dataset.paused;
       else el.dataset.paused = "";
-      sound.current?.setActive(active());
+      syncActive();
     });
     io.observe(el);
     return () => io.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- syncActive only touches refs
   }, []);
 
   // Sound only plays while this tab is in front, and stops for good when the page goes away
   useEffect(() => {
-    const onVisibility = () => sound.current?.setActive(active());
+    const onVisibility = () => syncActive();
     const onLeave = () => {
       sound.current?.close();
       sound.current = null;
@@ -708,6 +745,7 @@ export default function StreetLife() {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onLeave);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- syncActive only touches refs
   }, []);
 
   /*
@@ -985,6 +1023,7 @@ export default function StreetLife() {
       lapseEnd = switchAt + TIMELAPSE_MS;
       if (!clock.switching) {
         clock.switching = true;
+        syncActive(); // off screen, the old round is let go on to its end
         sound.current?.hold();
         // new animations (the next step of a walk, say) pick up the speed as they
         // start; over the last quarter of the time-lapse it eases back to normal
@@ -1025,6 +1064,7 @@ export default function StreetLife() {
       clock.rate = 1;
       clock.switching = false;
       setRate(1);
+      syncActive();
       if (!isNight()) {
         // by day it begins as the page does: the old man on the bench
         if (onBench.current === "student") leaveNow("student");
@@ -1062,6 +1102,7 @@ export default function StreetLife() {
       cat.style.transform = `translateX(${CAT_START}px)`;
       catX.current = CAT_START;
       petPaused.current = [];
+      frozenAnims.current = [];
       if (wk) {
         wk.dataset.pose = "away";
         wk.dataset.out = "";
@@ -1101,7 +1142,10 @@ export default function StreetLife() {
       for (;;) {
         await whenActive();
         await catGone;
-        if (await fresh()) first = true;
+        if (await fresh()) {
+          first = true;
+          await whenActive(); // scrolled away while the time-lapse played out
+        }
         if (isNight()) {
           // NIGHT: the cat strolls in and sits; the last train brings the office
           // worker home; he buys a hot coffee and walks off under the lamps; the
@@ -2099,7 +2143,7 @@ export default function StreetLife() {
     const t = window.setTimeout(() => {
       // a walking cat walks on (only a walk the click stopped: replaying a
       // finished one would send the cat back to where it came in)
-      petPaused.current.forEach((a) => a.playState === "paused" && a.play());
+      resume(petPaused.current);
       petPaused.current = [];
       petting.current = false;
       setPet(0);
@@ -2201,7 +2245,7 @@ export default function StreetLife() {
       started.current = true;
       setWaiting(false);
       if (wantSound.current) void startSound();
-      sound.current?.setActive(active());
+      syncActive();
     });
     return () => {
       live = false;
@@ -2273,7 +2317,7 @@ export default function StreetLife() {
       await sleep(220);
     }
     person.dataset.pose = was;
-    moving.forEach((a) => a.playState === "paused" && a.play());
+    resume(moving);
     girlWaving.current = false;
   };
   const petCat = () =>
