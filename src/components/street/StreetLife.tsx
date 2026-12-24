@@ -606,6 +606,8 @@ export default function StreetLife() {
   const catX = useRef(CAT_START);
   /** The cat's walk, stopped while it's petted */
   const petPaused = useRef<Animation[]>([]);
+  /** True while the cat is being petted (it sits, whatever the story had in mind) */
+  const petting = useRef(false);
   /** Things clicked a moment ago: another click on the same thing within CLICK_GAP is ignored */
   const cooling = useRef(new Set<string>());
   /** Run a click reaction, unless the same thing was clicked less than `ms` ago */
@@ -782,11 +784,17 @@ export default function StreetLife() {
     const catPose = (name: string) => {
       if (root.current) root.current.dataset.cat = name;
     };
+    /** While it's petted the cat stays put: setting off waits until that's over */
+    const petted = async () => {
+      while (petting.current && !clock.switching) await pause(100);
+    };
     const catWalk = async (to: number) => {
+      await petted();
       const from = catX.current;
       if (root.current?.dataset.cat === "sit") {
         catPose("half");
         await pause(300);
+        await petted(); // clicked just as it got up
       }
       catPose("walk");
       cat.getAnimations().forEach((a) => a.cancel());
@@ -1038,7 +1046,54 @@ export default function StreetLife() {
       return true;
     };
 
+    /**
+     * Back to the opening scene: everyone out of sight, the old man on the bench.
+     * Next only hides this page while a project is open and shows it again later as
+     * it was left, but the story starts over; without this, whoever was out on the
+     * street would be left standing (or, with their movement gone, in the top corner).
+     */
+    const openingScene = () => {
+      for (const n of storyEls())
+        for (const an of n.getAnimations({ subtree: true }))
+          if (!(an instanceof CSSAnimation || an instanceof CSSTransition)) an.cancel();
+      el.style.visibility = "hidden";
+      setCrossing(false);
+      catPose("away");
+      cat.style.transform = `translateX(${CAT_START}px)`;
+      catX.current = CAT_START;
+      petPaused.current = [];
+      if (wk) {
+        wk.dataset.pose = "away";
+        wk.dataset.out = "";
+        wk.style.opacity = "0";
+      }
+      if (scooter) {
+        scooter.dataset.pose = "away";
+        scooter.style.opacity = "0";
+      }
+      for (const girl of [woman.current, walker.current]) {
+        if (!girl) continue;
+        showGirl(girl, false);
+        delete girl.dataset.can;
+      }
+      if (woman.current) woman.current.dataset.pose = "ride";
+      manAct.current = null;
+      studentRest.current = "base";
+      leaveNow("student");
+      seatNow("man");
+      vending.current = false;
+      const d = stage();
+      if (d) {
+        delete d.skipping;
+        delete d.returning;
+      }
+      // lights that were off come back on
+      windowRefs.current.forEach((w) => w?.getAnimations().forEach((a) => a.cancel()));
+      windowsOff.current.clear();
+    };
+
     const run = async () => {
+      openingScene();
       await afterIntro();
       await pause(400);
       let catGone: Promise<void> = Promise.resolve();
@@ -1143,10 +1198,7 @@ export default function StreetLife() {
       clearTimeout(skipTimer);
       clock.rate = 1;
       clock.switching = false;
-      el.getAnimations().forEach((a) => a.cancel());
-      cat.getAnimations().forEach((a) => a.cancel());
-      wk?.getAnimations().forEach((a) => a.cancel());
-      scooter?.getAnimations().forEach((a) => a.cancel());
+      openingScene();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the helpers only touch refs
   }, []);
@@ -1704,15 +1756,22 @@ export default function StreetLife() {
 
   const startle = (i: number) => flyAway(i, 0, true);
 
-  // At night the crows are gone
+  // At night the crows are gone; by day any that were away when the page was
+  // hidden (say, while a project was open) fly back in, and the owl is on its wire
   useEffect(() => {
-    if (!isNight()) return;
+    owlFlyRef.current?.getAnimations().forEach((a) => a.cancel());
+    if (owlRef.current) owlRef.current.dataset.frame = "perch";
+    if (!isNight()) {
+      if (!calm()) CROWS.forEach((_, i) => crowState.current[i] === "away" && scheduleCrowReturn(i, 1500 + i * 650));
+      return;
+    }
     crowRefs.current.forEach((c, i) => {
       if (!c) return;
       c.animate([{ opacity: 0 }], { duration: 0, fill: "forwards" });
       c.style.pointerEvents = "none";
       crowState.current[i] = "away";
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on show only; the helpers only touch refs
   }, []);
 
   useEffect(() => () => crowTimers.current.forEach(clearTimeout), []);
@@ -2042,6 +2101,7 @@ export default function StreetLife() {
       // finished one would send the cat back to where it came in)
       petPaused.current.forEach((a) => a.playState === "paused" && a.play());
       petPaused.current = [];
+      petting.current = false;
       setPet(0);
     }, 2600);
     return () => clearTimeout(t);
@@ -2213,7 +2273,7 @@ export default function StreetLife() {
       await sleep(220);
     }
     person.dataset.pose = was;
-    moving.forEach((a) => a.play());
+    moving.forEach((a) => a.playState === "paused" && a.play());
     girlWaving.current = false;
   };
   const petCat = () =>
@@ -2222,6 +2282,7 @@ export default function StreetLife() {
       const walking = catRef.current?.getAnimations().filter((a) => a.playState === "running") ?? [];
       walking.forEach((a) => a.pause());
       petPaused.current.push(...walking);
+      petting.current = true;
       setPet((n) => n + 1);
       sound.current?.cat();
     });
